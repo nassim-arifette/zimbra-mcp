@@ -46,30 +46,30 @@ function ask(question, { hidden = false, def } = {}) {
 
 async function setupCredentials() {
   const current = readConfigFile();
-  console.log("\n== Identifiants Zimbra ==");
-  const user = await ask("Adresse email / email address", { def: current.user });
-  if (!user) throw new Error("Email requis / email required.");
+  console.log("\n== Zimbra account ==");
+  const user = await ask("Email address", { def: current.user });
+  if (!user) throw new Error("An email address is required.");
   let detected = current.user === user ? current.url : undefined;
   if (!detected) {
-    process.stdout.write("Recherche du serveur Zimbra / looking for your Zimbra server... ");
+    process.stdout.write("Looking for your Zimbra server... ");
     detected = await discoverZimbraUrl(user);
-    console.log(detected ?? "introuvable / not found");
+    console.log(detected ?? "not found");
   }
-  let url = await ask("URL du webmail Zimbra / Zimbra webmail URL", { def: detected });
-  if (!url) throw new Error("URL du serveur requise / server URL required.");
+  let url = await ask("Zimbra webmail URL", { def: detected });
+  if (!url) throw new Error("The server URL is required.");
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
-  const password = await ask("Mot de passe / password", { hidden: true });
-  if (!password) throw new Error("Mot de passe requis / password required.");
+  const password = await ask("Password", { hidden: true });
+  if (!password) throw new Error("A password is required.");
 
-  process.stdout.write("Vérification de la connexion... ");
+  process.stdout.write("Checking the login... ");
   const c = new ZimbraClient({ url: url.replace(/\/+$/, ""), user, password });
   await c.login();
   const inbox = await c.call("GetFolderRequest", { folder: { path: "/Inbox" } });
   const f = inbox.folder?.[0];
-  console.log(`OK (${f?.n ?? "?"} messages dans la boîte de réception, ${f?.u ?? 0} non lus)`);
+  console.log(`OK (${f?.n ?? "?"} messages in your inbox, ${f?.u ?? 0} unread)`);
 
   writeConfigFile({ ...current, url: url.replace(/\/+$/, ""), user, password: protectSecret(password) });
-  console.log(`Identifiants enregistrés dans ${CONFIG_FILE}` + (process.platform === "win32" ? " (mot de passe chiffré DPAPI)" : ""));
+  console.log(`Saved to ${CONFIG_FILE}` + (process.platform === "win32" ? " (password encrypted with Windows DPAPI)" : ""));
 }
 
 // ---------- client registration ----------
@@ -123,7 +123,7 @@ const codex = {
     if (toml) fs.copyFileSync(codexFile, `${codexFile}.bak`);
     toml = toml.replace(codexBlockRe, "\n");
     if (/^\[mcp_servers\.zimbra\]/m.test(toml)) {
-      throw new Error(`[mcp_servers.zimbra] existe déjà dans ${codexFile} (ajouté à la main ?) — supprimez-le puis relancez.`);
+      throw new Error(`${codexFile} already has a [mcp_servers.zimbra] entry (added by hand?). Remove it and run this again.`);
     }
     const block =
       `\n# --- zimbra-mcp ---\n[mcp_servers.${NAME}]\ncommand = ${tomlString(NODE)}\nargs = [${tomlString(SERVER)}]\n` +
@@ -194,10 +194,10 @@ const clients = [
 ];
 
 function forEachClient(action) {
-  console.log(`\n== ${action === "register" ? "Enregistrement" : "Suppression"} du serveur MCP "${NAME}" ==`);
+  console.log(`\n== ${action === "register" ? "Registering" : "Removing"} the "${NAME}" MCP server ==`);
   for (const c of clients) {
     if (!c.available()) {
-      console.log(`  - ${c.label}: non installé, ignoré`);
+      console.log(`  - ${c.label}: not installed, skipped`);
       continue;
     }
     try {
@@ -214,9 +214,9 @@ try {
   else {
     if (!args.has("--register")) await setupCredentials();
     if (!args.has("--credentials")) forEachClient("register");
-    console.log("\nTerminé. Redémarrez Claude / Codex / Antigravity pour charger le serveur MCP.");
+    console.log("\nDone. Restart Claude, Codex or Antigravity to load the MCP server.");
   }
 } catch (e) {
-  console.error(`\nÉchec : ${e.message}`);
+  console.error(`\nFailed: ${e.message}`);
   process.exit(1);
 }

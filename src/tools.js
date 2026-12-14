@@ -5,10 +5,22 @@ import { z } from "zod";
 // ---------- helpers ----------
 const asArray = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
 const iso = (ms) => (ms ? new Date(Number(ms)).toISOString() : undefined);
-const paris = (ms) =>
-  ms
-    ? new Date(Number(ms)).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" })
-    : undefined;
+const formatters = new Map();
+/** Human-readable time in the mailbox's time zone, e.g. "Mon, 14 Dec 2026, 15:04 CET". */
+function localTime(ms, tz = "UTC") {
+  if (!ms) return undefined;
+  let f = formatters.get(tz);
+  if (!f) {
+    const opts = { weekday: "short", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" };
+    try {
+      f = new Intl.DateTimeFormat("en-GB", { ...opts, timeZone: tz });
+    } catch {
+      f = new Intl.DateTimeFormat("en-GB", { ...opts, timeZone: "UTC" });
+    }
+    formatters.set(tz, f);
+  }
+  return f.format(new Date(Number(ms)));
+}
 
 const ADDR_TYPES = { f: "from", t: "to", c: "cc", b: "bcc", r: "reply_to", s: "sender" };
 function addresses(e) {
@@ -66,12 +78,12 @@ function extractBody(m, wantHtml) {
   return { body, attachments };
 }
 
-function summarizeMsg(m) {
+function summarizeMsg(m, tz) {
   return {
     id: m.id,
     conversation_id: m.cid,
     date: iso(m.d),
-    date_paris: paris(m.d),
+    date_local: localTime(m.d, tz),
     subject: m.su ?? "",
     ...addresses(m.e),
     snippet: m.fr,
@@ -82,11 +94,11 @@ function summarizeMsg(m) {
   };
 }
 
-function fullMsg(m, { maxChars, html }) {
+function fullMsg(m, { maxChars, html, tz }) {
   const { body, attachments } = extractBody(m, html);
   const truncated = body.length > maxChars;
   return {
-    ...summarizeMsg(m),
+    ...summarizeMsg(m, tz),
     message_id_header: m.mid,
     body: truncated ? body.slice(0, maxChars) + `\n\n[… truncated, ${body.length} chars total]` : body,
     attachments,
@@ -136,20 +148,20 @@ async function getMsg(zc, id) {
   return m;
 }
 
-function quoteOriginal(orig) {
+function quoteOriginal(orig, tz) {
   const { body } = extractBody(orig, false);
   const from = asArray(orig.e).find((a) => a.t === "f");
-  const head = `Le ${paris(orig.d)}, ${from ? fmtAddr(from) : "?"} a écrit :`;
+  const head = `On ${localTime(orig.d, tz)}, ${from ? fmtAddr(from) : "?"} wrote:`;
   return `\n\n${head}\n${body.split("\n").map((l) => "> " + l).join("\n")}`;
 }
 
-function forwardBlock(orig) {
+function forwardBlock(orig, tz) {
   const { body } = extractBody(orig, false);
   const a = addresses(orig.e);
   return (
-    "\n\n-------- Message transféré --------\n" +
-    `De : ${(a.from ?? []).join(", ")}\nDate : ${paris(orig.d)}\nObjet : ${orig.su ?? ""}\n` +
-    `À : ${(a.to ?? []).join(", ")}\n` + (a.cc ? `Cc : ${a.cc.join(", ")}\n` : "") + "\n" + body
+    "\n\n---------- Forwarded message ----------\n" +
+    `From: ${(a.from ?? []).join(", ")}\nDate: ${localTime(orig.d, tz)}\nSubject: ${orig.su ?? ""}\n` +
+    `To: ${(a.to ?? []).join(", ")}\n` + (a.cc ? `Cc: ${a.cc.join(", ")}\n` : "") + "\n" + body
   );
 }
 
@@ -233,6 +245,20 @@ const prefixed = (prefix, su = "") => (new RegExp(`^${prefix}\\s*:`, "i").test(s
  */
 export function createZimbraServer(cfg) {
 const zc = cfg.getClient;
+// Dates are shown in the mailbox's own time zone (Zimbra preference), fetched once.
+let tzCache = cfg.timeZone;
+async function timeZone() {
+  if (tzCache) return tzCache;
+  try {
+    const r = await zc().call("GetPrefsRequest", { pref: [{ name: "zimbraPrefTimeZoneId" }] }, "urn:zimbraAccount");
+    const tz = r?._attrs?.zimbraPrefTimeZoneId;
+    if (!tz) return "UTC";
+    new Intl.DateTimeFormat("en", { timeZone: tz }); // throws on an unknown zone
+    return (tzCache = tz);
+  } catch {
+    return "UTC";
+  }
+}
 const server = new McpServer(
   { name: "zimbra-mcp", version: "1.1.0" },
   {
@@ -240,7 +266,8 @@ const server = new McpServer(
       `Access to the user's Zimbra mailbox (${cfg.user ?? "not configured"} on ${cfg.url}). ` +
       "Use zimbra_search_messages with Zimbra search syntax (e.g. 'in:inbox is:unread', 'from:alice subject:stage', " +
       "'after:12/01/2026 has:attachment', 'in:sent to:bob'). Dates in queries are MM/DD/YYYY. " +
-      "Read a message with zimbra_get_message. Always confirm with the user before sending email." +
+      "Read a message with zimbra_get_message. date_local fields are in the mailbox's time zone. " +
+      "Always confirm with the user before sending email." +
       (cfg.readOnly ? " The server is in READ-ONLY mode: sending and modifying are disabled." : ""),
   },
 );
@@ -264,7 +291,8 @@ server.registerTool(
   },
   tool(async ({ query, limit, offset, sort }) => {
     const r = await zc().call("SearchRequest", { query, types: "message", limit, offset, sortBy: sort });
-    return ok({ query, offset, more: !!r.more, messages: asArray(r.m).map(summarizeMsg) });
+    const tz = await timeZone();
+    return ok({ query, offset, more: !!r.more, messages: asArray(r.m).map((m) => summarizeMsg(m, tz)) });
   }),
 );
 
@@ -285,7 +313,7 @@ server.registerTool(
     const r = await zc().call("GetMsgRequest", { m: { id, html: html ? 1 : 0, read: mark_read ? 1 : 0, needExp: 1 } });
     const m = asArray(r.m)[0];
     if (!m) throw new Error(`Message ${id} not found`);
-    return ok(fullMsg(m, { maxChars: max_chars, html }));
+    return ok(fullMsg(m, { maxChars: max_chars, html, tz: await timeZone() }));
   }),
 );
 
@@ -304,8 +332,9 @@ server.registerTool(
     const r = await zc().call("GetConvRequest", { c: { id: conversation_id, fetch: "all", html: 0, needExp: 1 } });
     const c = asArray(r.c)[0];
     if (!c) throw new Error(`Conversation ${conversation_id} not found`);
+    const tz = await timeZone();
     const msgs = asArray(c.m)
-      .map((m) => fullMsg(m, { maxChars: max_chars_per_message, html: false }))
+      .map((m) => fullMsg(m, { maxChars: max_chars_per_message, html: false, tz }))
       .sort((a, b) => (a.date < b.date ? -1 : 1));
     return ok({ conversation_id, subject: c.su, messages: msgs });
   }),
@@ -374,7 +403,7 @@ server.registerTool(
     inputSchema: {
       start: z.string().optional().describe("ISO date/time, e.g. 2026-12-14 (default: now)"),
       end: z.string().optional().describe("ISO date/time (default: start + 7 days)"),
-      query: z.string().optional().describe("Optional extra Zimbra query terms, e.g. 'réunion'"),
+      query: z.string().optional().describe("Optional extra Zimbra query terms, e.g. 'meeting'"),
     },
     annotations: RO,
   },
@@ -395,6 +424,7 @@ server.registerTool(
       query: q,
       limit: 500,
     });
+    const tz = await timeZone();
     const events = [];
     for (const a of asArray(r.appt)) {
       for (const inst of asArray(a.inst)) {
@@ -406,7 +436,7 @@ server.registerTool(
           location: a.loc || undefined,
           start: iso(st),
           end: iso(st + dur),
-          start_paris: paris(st),
+          start_local: localTime(st, tz),
           all_day: !!(inst.allDay ?? a.allDay) || undefined,
           organizer: a.or ? (a.or.d ? `${a.or.d} <${a.or.a}>` : a.or.a) : undefined,
           status: a.ptst || undefined,
@@ -424,7 +454,7 @@ server.registerTool(
   "zimbra_find_contacts",
   {
     title: "Find contacts",
-    description: "Find email addresses by name in personal contacts and the school directory (GAL).",
+    description: "Find email addresses by name in personal contacts and the organization's directory (GAL).",
     inputSchema: { name: z.string().min(2), limit: z.number().int().min(1).max(50).default(10) },
     annotations: RO,
   },
@@ -450,10 +480,11 @@ server.registerTool(
   },
   tool(async ({ query, limit, offset }) => {
     const r = await zc().call("SearchRequest", { query, types: "conversation", limit, offset, sortBy: "dateDesc" });
+    const tz = await timeZone();
     const threads = asArray(r.c).map((c) => ({
       conversation_id: c.id,
       date: iso(c.d),
-      date_paris: paris(c.d),
+      date_local: localTime(c.d, tz),
       subject: c.su ?? "",
       participants: asArray(c.e).map(fmtAddr),
       message_count: c.n,
@@ -490,7 +521,8 @@ server.registerTool(
   },
   tool(async ({ limit }) => {
     const r = await zc().call("SearchRequest", { query: "in:drafts", types: "message", limit, sortBy: "dateDesc" });
-    return ok(asArray(r.m).map(summarizeMsg));
+    const tz = await timeZone();
+    return ok(asArray(r.m).map((m) => summarizeMsg(m, tz)));
   }),
 );
 
@@ -565,7 +597,7 @@ if (!cfg.readOnly) {
       const m = await buildMessage(
         zc,
         { ...rest, to: rcpt.to, cc: [...rcpt.cc, ...(cc ?? [])], subject: prefixed("Re", orig.su) },
-        { origid: message_id, rt: "r", irt: orig.mid, appendText: include_quote ? quoteOriginal(orig) : "" },
+        { origid: message_id, rt: "r", irt: orig.mid, appendText: include_quote ? quoteOriginal(orig, await timeZone()) : "" },
       );
       return save_as_draft ? saveDraft(m) : send(m);
     }),
@@ -596,7 +628,7 @@ if (!cfg.readOnly) {
         {
           origid: message_id,
           rt: "w",
-          appendText: forwardBlock(orig),
+          appendText: forwardBlock(orig, await timeZone()),
           forwardParts: include_attachments ? attachments.map((a) => ({ mid: message_id, part: a.part })) : [],
         },
       );

@@ -18,6 +18,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import crypto from "node:crypto";
 import { discoverZimbraUrl, isZimbra } from "./discover.js";
 import { normalizeZimbraUrl, safeFetch } from "./net.js";
+import { errorPage, homeHeaders, homePage, loginPage } from "./pages.js";
 import { createZimbraServer } from "./tools.js";
 import { ZimbraClient } from "./zimbra.js";
 
@@ -134,9 +135,6 @@ const okRedirect = (u) => {
   }
 };
 
-const esc = (s) =>
-  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-
 const zimbraClient = (opts) => new ZimbraClient({ ...opts, fetch: safeFetch });
 
 /** Log into Zimbra; returns the canonical account name + a Zimbra session token. */
@@ -144,68 +142,41 @@ async function zimbraLogin(url, user, password) {
   const z = zimbraClient({ url, user, password });
   await z.login();
   const info = await z.call("GetInfoRequest", { sections: "mbox" }, "urn:zimbraAccount");
-  return { name: info.name || user, zt: z.token, zte: z.tokenExpires };
+  let tz;
+  try {
+    tz = (await z.call("GetPrefsRequest", { pref: [{ name: "zimbraPrefTimeZoneId" }] }, "urn:zimbraAccount"))?._attrs?.zimbraPrefTimeZoneId;
+  } catch {}
+  return { name: info.name || user, zt: z.token, zte: z.tokenExpires, tz };
 }
 
-// ---------- i18n ----------
+// ---------- page texts ----------
 const T = {
-  fr: {
-    title: "Connecter votre messagerie Zimbra",
-    asks: (c, h) => `<b>${c}</b>${h ? ` (${h})` : ""} demande l'accès à votre boîte mail : lecture, brouillons, envoi.`,
-    someApp: "Une application",
-    email: "Adresse email",
-    password: "Mot de passe",
-    server: "Serveur Zimbra",
-    serverHint: "Optionnel : détecté automatiquement depuis votre adresse. Sinon, indiquez l'adresse de votre webmail (ex. webmail.mon-ecole.fr).",
-    submit: "Autoriser l'accès",
-    footer: (h) =>
-      h
-        ? `Vos identifiants sont vérifiés directement auprès de ${h} et ne sont jamais stockés sur ce serveur.`
-        : "Vos identifiants sont vérifiés directement auprès de votre serveur Zimbra et ne sont jamais stockés sur ce serveur.",
-    badCreds: (h) => `Identifiant ou mot de passe incorrect (serveur : ${h}).`,
-    notFound: (d) => `Impossible de trouver automatiquement le serveur Zimbra de « ${d} ». Indiquez l'adresse de votre webmail ci-dessous.`,
-    notZimbra: (h) => `${h} ne répond pas comme un serveur Zimbra (ou n'autorise pas la connexion par mot de passe, par exemple derrière un SSO).`,
-    hostNotAllowed: (h) => `Le serveur ${h} n'est pas autorisé sur cette instance.`,
-    userNotAllowed: (u) => `Le compte ${u} n'est pas autorisé sur cette instance.`,
-    twoFactor: "La double authentification (2FA) est activée sur ce compte : elle n'est pas encore prise en charge.",
-    zimbraError: (m) => `Erreur Zimbra : ${m}`,
-    badServer: (m) => `Adresse de serveur invalide : ${m}`,
-    unknownClient: "Application inconnue (client_id invalide). Supprimez puis rajoutez le connecteur.",
-    badRedirect: "redirect_uri non autorisée pour cette application.",
-    error: "Erreur",
-  },
-  en: {
-    title: "Connect your Zimbra mailbox",
-    asks: (c, h) => `<b>${c}</b>${h ? ` (${h})` : ""} is requesting access to your mailbox: read, drafts, send.`,
-    someApp: "An application",
-    email: "Email address",
-    password: "Password",
-    server: "Zimbra server",
-    serverHint: "Optional: detected from your address. Otherwise enter your webmail address (e.g. webmail.my-school.edu).",
-    submit: "Allow access",
-    footer: (h) =>
-      h
-        ? `Your credentials are checked directly with ${h} and are never stored on this server.`
-        : "Your credentials are checked directly with your Zimbra server and are never stored on this server.",
-    badCreds: (h) => `Wrong username or password (server: ${h}).`,
-    notFound: (d) => `Could not find the Zimbra server for "${d}" automatically. Please enter your webmail address below.`,
-    notZimbra: (h) => `${h} does not answer like a Zimbra server (or does not allow password login, e.g. behind SSO).`,
-    hostNotAllowed: (h) => `The server ${h} is not allowed on this instance.`,
-    userNotAllowed: (u) => `The account ${u} is not allowed on this instance.`,
-    twoFactor: "Two-factor authentication is enabled on this account: it is not supported yet.",
-    zimbraError: (m) => `Zimbra error: ${m}`,
-    badServer: (m) => `Invalid server address: ${m}`,
-    unknownClient: "Unknown application (invalid client_id). Remove and re-add the connector.",
-    badRedirect: "redirect_uri not allowed for this application.",
-    error: "Error",
-  },
+  lang: "en",
+  emailPlaceholder: "firstname.lastname@school.edu",
+  title: "Connect your Zimbra mailbox",
+  asks: (c, h) => `<b>${c}</b>${h ? ` (${h})` : ""} is requesting access to your mailbox: read, drafts, send.`,
+  someApp: "An application",
+  email: "Email address",
+  password: "Password",
+  server: "Zimbra server",
+  serverHint: "Optional: detected from your address. Otherwise enter your webmail address (e.g. webmail.my-school.edu).",
+  submit: "Allow access",
+  footer: (h) =>
+    h
+      ? `Your credentials are checked directly with ${h} and are never stored on this server.`
+      : "Your credentials are checked directly with your Zimbra server and are never stored on this server.",
+  badCreds: (h) => `Wrong username or password (server: ${h}).`,
+  notFound: (d) => `Could not find the Zimbra server for "${d}" automatically. Please enter your webmail address below.`,
+  notZimbra: (h) => `${h} does not answer like a Zimbra server (or does not allow password login, e.g. behind SSO).`,
+  hostNotAllowed: (h) => `The server ${h} is not allowed on this instance.`,
+  userNotAllowed: (u) => `The account ${u} is not allowed on this instance.`,
+  twoFactor: "Two-factor authentication is enabled on this account: it is not supported yet.",
+  zimbraError: (m) => `Zimbra error: ${m}`,
+  badServer: (m) => `Invalid server address: ${m}`,
+  unknownClient: "Unknown application (invalid client_id). Remove and re-add the connector.",
+  badRedirect: "redirect_uri not allowed for this application.",
+  error: "Error",
 };
-function lang(req) {
-  const al = String(req.headers["accept-language"] || "").toLowerCase();
-  const fr = al.indexOf("fr");
-  const en = al.indexOf("en");
-  return fr !== -1 && (en === -1 || fr < en) ? "fr" : "en";
-}
 
 // ---------- OAuth metadata ----------
 function asMetadata(base) {
@@ -230,79 +201,6 @@ function prMetadata(base) {
     bearer_methods_supported: ["header"],
     resource_name: "Zimbra Mail",
   };
-}
-
-// ---------- pages ----------
-const STYLE = `:root{color-scheme:light dark;--bg:#f5f5f4;--card:#fff;--fg:#1c1917;--mut:#78716c;--acc:#1d4ed8;--bd:#e7e5e4}
-@media (prefers-color-scheme:dark){:root{--bg:#1c1917;--card:#292524;--fg:#f5f5f4;--mut:#a8a29e;--acc:#93b4f5;--bd:#44403c}}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-.card{width:min(420px,92vw);background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:28px;margin:24px 0}
-h1{font-size:20px;margin:0 0 4px}p{margin:0 0 18px;color:var(--mut)}b{color:var(--fg)}
-label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
-input[type=password],input[type=text]{width:100%;padding:10px 12px;border:1px solid var(--bd);border-radius:8px;background:transparent;color:var(--fg);font:inherit}
-input:focus{outline:2px solid var(--acc);outline-offset:-1px}
-details{margin-top:14px}summary{cursor:pointer;font-size:13px;font-weight:600}details p{font-size:12px;margin:6px 0}
-button{margin-top:20px;width:100%;padding:11px;border:0;border-radius:8px;background:var(--acc);color:#fff;font:inherit;font-weight:600;cursor:pointer}
-@media (prefers-color-scheme:dark){button{color:#111}}
-.err{background:#fee2e2;color:#991b1b;padding:10px 12px;border-radius:8px;margin-bottom:8px;font-size:14px}
-small{display:block;margin-top:16px;color:var(--mut);font-size:12px}`;
-
-function loginPage(t, { client, params, error, email, server, openServer }) {
-  const hidden = Object.entries(params)
-    .filter(([k]) => !["email", "password", "server"].includes(k))
-    .map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`)
-    .join("");
-  let host = "";
-  try {
-    host = new URL(params.redirect_uri).host;
-  } catch {}
-  const serverField = FIXED_URL
-    ? ""
-    : `<details${openServer || server ? " open" : ""}><summary>${t.server}</summary><p>${t.serverHint}</p>
-<input id="server" name="server" type="text" inputmode="url" autocomplete="off" value="${esc(server)}" placeholder="webmail.example.edu"></details>`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${t.title}</title><style>${STYLE}</style></head><body><form class="card" method="post" action="/authorize">
-<h1>${t.title}</h1>
-<p>${t.asks(esc(client.n || t.someApp), esc(host))}</p>
-${error ? `<div class="err">${esc(error)}</div>` : ""}
-<label for="email">${t.email}</label>
-<input id="email" name="email" type="text" inputmode="email" autocomplete="username" required value="${esc(email)}" placeholder="firstname.lastname@school.edu">
-<label for="password">${t.password}</label>
-<input id="password" name="password" type="password" autocomplete="current-password" required>
-${serverField}
-${hidden}
-<button type="submit">${t.submit}</button>
-<small>${t.footer(FIXED_URL ? esc(new URL(FIXED_URL).host) : "")}</small>
-</form></body></html>`;
-}
-
-function errorPage(t, msg) {
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${t.error}</title><style>${STYLE}</style></head>
-<body><div class="card"><h1>${t.error}</h1><p>${esc(msg)}</p></div></body></html>`;
-}
-
-function homePage(base) {
-  const mcp = `${base}/mcp`;
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Zimbra MCP</title><style>${STYLE}
-.card{width:min(720px,94vw)} code{background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:2px 6px;font-size:14px;word-break:break-all}
-li{margin:6px 0}h2{font-size:16px;margin:22px 0 6px}a{color:var(--acc)}</style></head><body><div class="card">
-<h1>Zimbra MCP</h1>
-<p>Use your Zimbra mailbox (schools, universities, companies…) from Claude, ChatGPT, Gemini and any MCP client.
-Utilisez votre messagerie Zimbra depuis Claude, ChatGPT, Gemini et tout client MCP.</p>
-<p>Connector URL / URL du connecteur :<br><code>${esc(mcp)}</code></p>
-<h2>Add it / L'ajouter</h2><ul>
-<li><b>Claude</b> (web, desktop, mobile): Settings → Connectors → Add custom connector → paste the URL → Connect.</li>
-<li><b>ChatGPT</b>: Settings → Apps &amp; Connectors → Advanced → Developer mode → Create → paste the URL (OAuth).</li>
-<li><b>Gemini CLI</b>: <code>gemini mcp add --transport http zimbra ${esc(mcp)}</code> then <code>/mcp auth zimbra</code>.</li>
-<li><b>Codex</b>: <code>codex mcp add zimbra --url ${esc(mcp)}</code> then <code>codex mcp login zimbra</code>.</li>
-<li><b>Claude Code</b>: <code>claude mcp add --transport http zimbra ${esc(mcp)}</code> then <code>/mcp</code>.</li></ul>
-<h2>Privacy / Confidentialité</h2>
-<p>Nothing is stored on this server. You log in on its page with your Zimbra credentials; your password is only kept encrypted
-inside the token held by your AI app, to renew the session. Emails are fetched on demand and passed to the AI app you use.
-Works with Zimbra servers that allow password login (not SSO-only, no 2FA yet).</p>
-<p>Open source — <a href="${REPO_URL}">${REPO_URL.replace("https://", "")}</a> (self-hosting: one click on Vercel).</p>
-</div></body></html>`;
 }
 
 // ---------- endpoints ----------
@@ -357,12 +255,12 @@ const PAGE_HEADERS = {
 };
 
 async function authorizeGet(req, res, url) {
-  const t = T[lang(req)];
+  const t = T;
   const p = Object.fromEntries(url.searchParams);
   const chk = checkAuthorizeParams(t, p);
   if (chk.fatal) return send(res, 400, errorPage(t, chk.fatal), PAGE_HEADERS);
   if (chk.redirectError) return redirectWith(res, p.redirect_uri, { error: chk.redirectError, error_description: chk.desc, state: p.state });
-  send(res, 200, loginPage(t, { client: chk.client, params: p }), PAGE_HEADERS);
+  send(res, 200, loginPage(t, { client: chk.client, params: p, fixedHost: FIXED_URL ? new URL(FIXED_URL).host : null }), PAGE_HEADERS);
 }
 
 /** Pick the Zimbra server: fixed, user-provided, or discovered. Returns {url} or {error, openServer}. */
@@ -386,7 +284,7 @@ async function resolveServer(t, email, serverInput) {
 }
 
 async function authorizePost(req, res) {
-  const t = T[lang(req)];
+  const t = T;
   const p = await readBody(req);
   const chk = checkAuthorizeParams(t, p);
   if (chk.fatal) return send(res, 400, errorPage(t, chk.fatal), PAGE_HEADERS);
@@ -395,7 +293,7 @@ async function authorizePost(req, res) {
   const password = String(p.password || "");
   const serverInput = String(p.server || "").trim();
   const page = (error, extra = {}) =>
-    send(res, 200, loginPage(t, { client: chk.client, params: p, error, email, server: serverInput, ...extra }), PAGE_HEADERS);
+    send(res, 200, loginPage(t, { client: chk.client, params: p, error, email, server: serverInput, fixedHost: FIXED_URL ? new URL(FIXED_URL).host : null, ...extra }), PAGE_HEADERS);
 
   const srv = await resolveServer(t, email, serverInput);
   if (srv.error) return page(srv.error, { openServer: srv.openServer });
@@ -414,19 +312,19 @@ async function authorizePost(req, res) {
   if (!isAllowed(aliases)) return page(t.userNotAllowed(email));
   const code = seal(
     "code",
-    { u: login.name, al: aliases, zu: srv.url, pw: password, zt: login.zt, zte: login.zte, cid: p.client_id, ru: p.redirect_uri, cc: p.code_challenge },
+    { u: login.name, al: aliases, zu: srv.url, tz: login.tz, pw: password, zt: login.zt, zte: login.zte, cid: p.client_id, ru: p.redirect_uri, cc: p.code_challenge },
     CODE_TTL,
   );
   redirectWith(res, p.redirect_uri, { code, state: p.state, iss: baseUrl(req) });
 }
 
-function issueTokens(res, { u, al, zu, pw, zt, zte, cid }) {
+function issueTokens(res, { u, al, zu, tz, pw, zt, zte, cid }) {
   const accessTtl = Math.max(60, Math.min(ACCESS_TTL, Math.floor((zte - Date.now()) / 1000)));
   send(
     res,
     200,
     {
-      access_token: seal("at", { u, al, zu, zt, zte }, accessTtl),
+      access_token: seal("at", { u, al, zu, tz, zt, zte }, accessTtl),
       token_type: "Bearer",
       expires_in: accessTtl,
       refresh_token: seal("rt", { u, al, zu, pw, cid }, REFRESH_TTL),
@@ -463,7 +361,7 @@ async function token(req, res) {
       return tokenErr("invalid_grant", `Zimbra login failed (password changed?): ${e.message}`);
     }
     if (!isAllowed([login.name, ...(r.al ?? [])])) return tokenErr("invalid_grant", "account no longer allowed");
-    return issueTokens(res, { u: login.name, al: r.al, zu: r.zu, pw: r.pw, zt: login.zt, zte: login.zte, cid: r.cid });
+    return issueTokens(res, { u: login.name, al: r.al, zu: r.zu, tz: login.tz, pw: r.pw, zt: login.zt, zte: login.zte, cid: r.cid });
   }
   return tokenErr("unsupported_grant_type", `grant_type ${b.grant_type} not supported`);
 }
@@ -486,7 +384,7 @@ async function mcp(req, res) {
     );
   }
   const client = zimbraClient({ url: at.zu, user: at.u, token: at.zt, tokenExpires: at.zte });
-  const server = createZimbraServer({ url: at.zu, user: at.u, remote: true, getClient: () => client });
+  const server = createZimbraServer({ url: at.zu, user: at.u, timeZone: at.tz, remote: true, getClient: () => client });
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on("close", () => {
     transport.close();
@@ -522,7 +420,10 @@ export default async function handler(req, res) {
     if (path === "/authorize" && req.method === "POST") return await authorizePost(req, res);
     if (path === "/token" && req.method === "POST") return await token(req, res);
     if (path === "/mcp" || path === "/sse") return await mcp(req, res);
-    if (path === "/") return send(res, 200, homePage(base), PAGE_HEADERS);
+    if (path === "/") {
+      const nonce = b64u(crypto.randomBytes(16));
+      return send(res, 200, homePage({ base, nonce, repo: REPO_URL }), homeHeaders(nonce));
+    }
     send(res, 404, { error: "not_found" });
   } catch (e) {
     console.error(e);

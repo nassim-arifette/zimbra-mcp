@@ -33,10 +33,10 @@ if (am) {
   if (att) { r = await call("zimbra_download_attachment", { message_id: am.id, part: att.part }); console.log("✓ download_attachment", r?.j.content_type, r?.j.size, "bytes ->", r?.j.file ? "saved" : ""); }
 }
 // drafts: reply-as-draft, update, delete
-r = await call("zimbra_reply", { message_id: first.id, body: "[test zimbra-mcp, brouillon à supprimer]", save_as_draft: true });
+r = await call("zimbra_reply", { message_id: first.id, body: "[zimbra-mcp test draft, safe to delete]", save_as_draft: true });
 const did = r?.j.draft_id; console.log("✓ reply (draft)", did);
 if (did) {
-  const d = await call("zimbra_get_message", { id: did }); console.log("  draft subject starts with Re:", /^re:/i.test(d.j.subject), "to:", d.j.to?.length, "quoted:", d.j.body.includes("a écrit"));
+  const d = await call("zimbra_get_message", { id: did }); console.log("  draft subject starts with Re:", /^re:/i.test(d.j.subject), "to:", d.j.to?.length, "quoted:", d.j.body.includes("wrote:"));
   r = await call("zimbra_delete_draft", { draft_id: did }); console.log("✓ delete_draft", !!r?.j.deleted);
 }
 r = await call("zimbra_manage_tags", { action: "create", name: "zimbra-mcp-test", color: "green" }); console.log("✓ create tag", !!r);
