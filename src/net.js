@@ -12,18 +12,43 @@ const V4_BLOCKED = [
 ];
 const v4ToInt = (ip) => ip.split(".").reduce((a, o) => (a << 8) + Number(o), 0) >>> 0;
 
+/** The eight 16-bit groups of a valid IPv6 address, including forms like ::ffff:1.2.3.4. */
+function v6Groups(ip) {
+  let s = ip.toLowerCase().split("%")[0];
+  const v4 = s.match(/\d+\.\d+\.\d+\.\d+$/);
+  if (v4) {
+    const n = v4ToInt(v4[0]);
+    s = `${s.slice(0, v4.index)}${(n >>> 16).toString(16)}:${(n & 0xffff).toString(16)}`;
+  }
+  const [head, tail] = s.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail === undefined ? [] : tail ? tail.split(":") : [];
+  const fill = tail === undefined ? [] : Array(8 - h.length - t.length).fill("0");
+  return [...h, ...fill, ...t].map((g) => parseInt(g, 16));
+}
+
 export function isPublicIp(ip) {
   if (net.isIPv4(ip)) {
     const n = v4ToInt(ip);
     return !V4_BLOCKED.some(([base, bits]) => (n >>> (32 - bits)) === (v4ToInt(base) >>> (32 - bits)));
   }
   if (net.isIPv6(ip)) {
-    const x = ip.toLowerCase();
-    const mapped = x.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isPublicIp(mapped[1]);
-    if (x === "::" || x === "::1") return false;
-    // fc00::/7 unique-local, fe80::/10 link-local, ff00::/8 multicast, 2001:db8::/32 documentation, 64:ff9b::/96 NAT64
-    return !/^(f[cd]|fe[89ab]|ff|2001:0?db8:|64:ff9b:)/.test(x);
+    const g = v6Groups(ip);
+    const zeros = (from, to) => g.slice(from, to).every((x) => x === 0);
+    // Addresses that carry an IPv4 address in their last 32 bits are judged by that address:
+    // ::ffff:0:0/96 mapped, ::/96 compatible (also :: and ::1), and 64:ff9b::/96, the NAT64 prefix
+    // that IPv6-only networks use to reach IPv4 hosts.
+    const embedsV4 = (zeros(0, 5) && (g[5] === 0 || g[5] === 0xffff)) || (g[0] === 0x64 && g[1] === 0xff9b && zeros(2, 6));
+    if (embedsV4) return isPublicIp([g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255].join("."));
+    // fc00::/7 unique-local, fe80::/9 link- and site-local, ff00::/8 multicast, 2001:db8::/32 documentation,
+    // 64:ff9b:1::/48 local NAT64
+    return !(
+      (g[0] & 0xfe00) === 0xfc00 ||
+      (g[0] & 0xff80) === 0xfe80 ||
+      (g[0] & 0xff00) === 0xff00 ||
+      (g[0] === 0x2001 && g[1] === 0xdb8) ||
+      (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1)
+    );
   }
   return false;
 }

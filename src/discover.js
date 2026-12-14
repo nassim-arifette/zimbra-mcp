@@ -3,15 +3,30 @@
 // Each candidate is probed for a Zimbra SOAP endpoint.
 import dns from "node:dns/promises";
 
-/** Domains whose webmail is not at an obvious host name. Contributions welcome. */
+/**
+ * Address domains whose Zimbra host can't be guessed, matched on the address domain or one of its
+ * parents (so etu.x.fr uses x.fr's entry). Contributions welcome.
+ */
 export const PRESETS = {
   "polytechnique.edu": "https://webmail.polytechnique.fr",
   "polytechnique.fr": "https://webmail.polytechnique.fr",
   "zimbra.polytechnique.fr": "https://webmail.polytechnique.fr",
+  // IMT schools share one platform (its web address uses SSO; z.imt.fr takes passwords)
+  "imt.fr": "https://z.imt.fr",
+  "telecom-paris.fr": "https://z.imt.fr",
+  "telecom-sudparis.eu": "https://z.imt.fr",
+  "imt-bs.eu": "https://z.imt.fr",
+  "imt-atlantique.fr": "https://z.imt.fr",
+  "imt-atlantique.net": "https://z.imt.fr",
+  "u-bordeaux.fr": "https://webmel.u-bordeaux.fr",
+  "univ-artois.fr": "https://wmail.univ-artois.fr",
 };
 
-// partage.<domain>: the usual host name for schools on RENATER PARTAGE.
-const PREFIXES = ["webmail", "zimbra", "mail", "messagerie", "courrier", "zmail", "email", "partage"];
+// partage.<domain>: the usual host name for schools on RENATER PARTAGE. zcs: Zimbra's default.
+const PREFIXES = ["webmail", "zimbra", "mail", "messagerie", "courrier", "zmail", "email", "partage", "zcs"];
+// Local words for "mail" used as host names in some countries.
+const CORREO = ["correo"];
+const LOCAL_PREFIXES = { pl: ["poczta"], es: CORREO, cu: CORREO, mx: CORREO, ar: CORREO, cl: CORREO, co: CORREO, pe: CORREO };
 
 // RENATER PARTAGE is a shared Zimbra platform for French universities and research institutes.
 // Each customer has a <name>.partage.renater.fr DNS record, and every account signs in here.
@@ -29,6 +44,15 @@ function baseDomain(host) {
   return p.slice(-n).join(".");
 }
 
+// Student subdomains: etu.univ-x.fr belongs to univ-x.
+const STUDENT_LABEL = /^(etu|etud|etudiant|etudiants|edu|student|students)$/;
+
+/** Institution name to look up on PARTAGE: univ-x for univ-x.fr or etu.univ-x.fr, dauphine for dauphine.psl.eu. */
+function partageName(domain, base) {
+  const first = domain.split(".")[0];
+  return domain !== base && STUDENT_LABEL.test(first) ? base.split(".")[0] : first;
+}
+
 async function resolves(host) {
   try {
     await dns.lookup(host);
@@ -42,20 +66,32 @@ export async function candidateUrls(email) {
   const domain = String(email).split("@")[1]?.trim().toLowerCase();
   if (!domain) return [];
   const base = baseDomain(domain);
-  const domains = new Set([domain, base]);
-  const [mx, partageName] = await Promise.all([
+  // the address domain, then each parent down to the registrable one: student.put.poznan.pl, put.poznan.pl, poznan.pl
+  const labels = domain.split(".");
+  const chain = [];
+  for (let i = 0; i <= labels.length - base.split(".").length && chain.length < 4; i++) chain.push(labels.slice(i).join("."));
+  const domains = new Set(chain);
+  const [mx, onPartage] = await Promise.all([
     dns.resolveMx(domain).catch(() => []),
-    resolves(`${base.split(".")[0]}.partage.renater.fr`),
+    resolves(`${partageName(domain, base)}.partage.renater.fr`),
   ]);
-  let partage = partageName;
+  // A PARTAGE name doesn't count if this domain's mail goes to Microsoft or Google (old or partial customers).
+  const mailElsewhere = mx.some(({ exchange }) => /protection\.outlook\.com\.?$|(^|\.)google(mail)?\.com\.?$/i.test(exchange));
+  let partage = onPartage && !mailElsewhere;
   for (const { exchange } of mx.sort((a, b) => a.priority - b.priority)) {
     const h = exchange.toLowerCase().replace(/\.$/, "");
     if (h.endsWith("partage.renater.fr")) partage = true;
-    if (!SHARED_MX.test(h)) domains.add(baseDomain(h));
+    if (SHARED_MX.test(h)) continue;
+    // the mail server's own domain, then its registrable one: msg-a85.education.gouv.fr -> education.gouv.fr, gouv.fr
+    const p = h.split(".");
+    if (p.length > 2) domains.add(p.slice(1).join("."));
+    domains.add(baseDomain(h));
   }
+  const prefixes = [...PREFIXES, ...(LOCAL_PREFIXES[labels.at(-1)] ?? [])];
   const urls = [];
-  if (PRESETS[domain]) urls.push(PRESETS[domain]);
-  for (const d of domains) for (const p of PREFIXES) urls.push(`https://${p}.${d}`);
+  const preset = chain.map((d) => PRESETS[d]).find(Boolean);
+  if (preset) urls.push(preset);
+  for (const d of domains) for (const p of prefixes) urls.push(`https://${p}.${d}`);
   if (partage) urls.push(PARTAGE);
   return [...new Set(urls)];
 }

@@ -5,6 +5,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import crypto from "node:crypto";
 import http from "node:http";
 import { loadConfig } from "../src/config.js";
+import { isPublicIp } from "../src/net.js";
 
 let base = process.argv[2];
 let srv;
@@ -60,6 +61,10 @@ for (const s of ["127.0.0.1", "localhost", "http://webmail.polytechnique.fr", "1
 }
 e = await errOf(await form({ email: "someone@example.com", password: "x", server: "127.0.0.1.nip.io" }));
 assert(/does not answer like a Zimbra server/.test(e), "SSRF blocked: DNS name resolving to 127.0.0.1");
+const ips = { "8.8.8.8": true, "10.1.2.3": false, "169.254.169.254": false, "::1": false, "::ffff:7f00:1": false, "fd00::1": false, "fe80::1%eth0": false,
+  "2606:4700::6810:84e5": true, "64:ff9b::8168:1e2b": true, "64:ff9b::10.0.0.1": false, "64:ff9b::a9fe:a9fe": false, "64:ff9b:1::a00:1": false };
+const wrongIps = Object.entries(ips).filter(([ip, pub]) => isPublicIp(ip) !== pub).map(([ip]) => ip);
+assert(!wrongIps.length, `address filter: private ranges blocked, NAT64 judged by its IPv4 address${wrongIps.length ? ` (wrong: ${wrongIps})` : ""}`);
 const explicit = await form({ email: cfg.user, password: cfg.password, server: "https://webmail.polytechnique.fr/zimbra/" });
 assert(explicit.status === 302, "explicit server (webmail URL with /zimbra/ path) accepted");
 
