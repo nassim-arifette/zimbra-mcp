@@ -2,7 +2,7 @@
 // Interactive setup:
 //   1. asks for the Zimbra login + password, verifies them, stores them in ~/.zimbra-mcp/config.json
 //      (password encrypted with Windows DPAPI on Windows)
-//   2. registers the MCP server in Claude Code, Claude Desktop, Codex and Antigravity.
+//   2. registers the MCP server in Claude Code, Claude Desktop, Codex and Gemini (agy).
 //
 // Usage: node bin/setup.js              (credentials + register everywhere)
 //        node bin/setup.js --register   (only register in the clients)
@@ -188,7 +188,7 @@ const clients = [
   claudeCode,
   jsonClient("Claude Desktop", claudeDesktopFile()),
   codex,
-  jsonClient("Antigravity", path.join(HOME, ".gemini", "config", "mcp_config.json"), {
+  jsonClient("Gemini", path.join(HOME, ".gemini", "config", "mcp_config.json"), {
     requireDir: path.join(HOME, ".gemini"),
   }),
 ];
@@ -214,7 +214,7 @@ try {
   else {
     if (!args.has("--register")) await setupCredentials();
     if (!args.has("--credentials")) forEachClient("register");
-    console.log("\nDone. Restart Claude, Codex or Antigravity to load the MCP server.");
+    console.log("\nDone. Restart Claude, Codex or Gemini to load the MCP server.");
   }
 } catch (e) {
   console.error(`\nFailed: ${e.message}`);

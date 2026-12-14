@@ -72,8 +72,8 @@ const CHECK_ICON =
   '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
 
 const H = {
-  description: "Let your AI assistant read and answer your school or work email when it runs on Zimbra. Works with Claude, ChatGPT, Gemini, Codex and Antigravity.",
-  lede: "Let your AI assistant read and answer your school or work email, if it runs on Zimbra. Paste this link into Claude, ChatGPT, Gemini, Codex or Antigravity, then sign in with your usual email and password.",
+  description: "MCP server for Zimbra. Connect your Zimbra mailbox to Claude, ChatGPT, Gemini, Codex and other agents.",
+  lede: "Connect your Zimbra mailbox to Claude, ChatGPT, Gemini, Codex and other agents.",
   urlLabel: "Connector URL",
   copy: "Copy",
   copied: "Copied",
@@ -85,10 +85,10 @@ const H = {
   gemini: "Settings → Connected Apps → Add a custom app → paste the URL → Next. Google only offers custom apps in the US, on personal accounts.",
   inTerminal: "In a terminal",
   terminalNote:
-    "Then sign in: <code>/mcp</code> in Claude Code or Antigravity, <code>codex mcp login zimbra</code> for Codex.",
+    "Then sign in: <code>/mcp</code> in Claude Code or Gemini, <code>codex mcp login zimbra</code> for Codex.",
   byAgent: "Or ask your agent to install it",
   byAgentNote:
-    "Paste this message into Claude Code, Codex, Antigravity or Cursor. The agent adds the connector and opens the sign-in page. You type the password yourself.",
+    "Paste this message into Claude Code, Codex, Gemini or Cursor. The agent adds the connector and opens the sign-in page. You type the password yourself.",
   prompt: (mcp, repo) => `Install the Zimbra MCP connector for me.
 
 It's a remote MCP server (Streamable HTTP, OAuth sign-in): ${mcp}
@@ -145,7 +145,8 @@ export function homePage({ base, nonce, repo }) {
   const cmds = [
     ["Claude Code", `claude mcp add --transport http zimbra ${mcp}`],
     ["Codex", `codex mcp add zimbra --url ${mcp}`],
-    ["Antigravity", `agy mcp add zimbra ${mcp}`],  ];
+    ["Gemini", `agy mcp add zimbra ${mcp}`],
+  ];
   const cmdRows = cmds
     .map(
       ([who, cmd], i) =>

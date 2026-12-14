@@ -1,5 +1,5 @@
 // Remote MCP server (Streamable HTTP) with a built-in OAuth 2.1 authorization server,
-// so it can be added as a connector in claude.ai, ChatGPT, Gemini, Antigravity, Codex...
+// so it can be added as a connector in claude.ai, ChatGPT, Gemini, Codex...
 // Works with any Zimbra server: the user's server is detected from their email address.
 //
 // Stateless design (no database):
