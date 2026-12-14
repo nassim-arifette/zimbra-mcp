@@ -89,13 +89,47 @@ const tools = (await c.listTools()).tools.map((t) => t.name);
 assert(tools.length >= 15, `MCP tools listed (${tools.length})`);
 let r = await c.callTool({ name: "zimbra_search_threads", arguments: { limit: 3 } });
 assert(!r.isError && JSON.parse(r.content[0].text).threads.length > 0, "zimbra_search_threads over HTTP");
-const am = JSON.parse((await c.callTool({ name: "zimbra_search_messages", arguments: { query: "has:attachment", limit: 1 } })).content[0].text).messages[0];
-if (am) {
-  const att = JSON.parse((await c.callTool({ name: "zimbra_get_message", arguments: { id: am.id } })).content[0].text).attachments[0];
-  if (att) {
-    r = await c.callTool({ name: "zimbra_download_attachment", arguments: { message_id: am.id, part: att.part } });
-    assert(!r.isError && r.content.length >= 1, `attachment returned inline (${r.content.map((x) => x.type).join("+")})`);
+// Attachments: a download link (plus the text of text files and PDFs), never the file itself.
+const attachment = async (query, pick = () => true) => {
+  const msgs = JSON.parse((await c.callTool({ name: "zimbra_search_messages", arguments: { query, limit: 5 } })).content[0].text).messages;
+  for (const m of msgs) {
+    const atts = JSON.parse((await c.callTool({ name: "zimbra_get_message", arguments: { id: m.id } })).content[0].text).attachments;
+    const a = atts.filter(pick).sort((x, y) => (y.size ?? 0) - (x.size ?? 0))[0];
+    if (!a) continue;
+    const res = await c.callTool({ name: "zimbra_download_attachment", arguments: { message_id: m.id, part: a.part } });
+    return { res, out: JSON.parse(res.content[0].text), chars: JSON.stringify(res).length };
   }
+  console.log(`- no attachment found for "${query}", skipped`);
+  return null;
+};
+const fetchLink = async (u) => {
+  const t = Date.now();
+  const resp = await fetch(u);
+  const bytes = Buffer.from(await resp.arrayBuffer());
+  return { resp, bytes, ms: Date.now() - t };
+};
+const any = await attachment("has:attachment");
+if (any) {
+  const { res, out, chars } = any;
+  assert(!res.isError && res.content.length === 1 && res.content[0].type === "text" && out.download_url && chars < 60_000,
+    `attachment -> download link, not the file (${out.content_type}, ${out.size ?? "?"} bytes, result ${chars} chars)`);
+  const { resp, bytes } = await fetchLink(out.download_url);
+  assert(resp.status === 200 && /^attachment;/.test(resp.headers.get("content-disposition")) && /sandbox/.test(resp.headers.get("content-security-policy")) && bytes.length > 0 && (!out.size || bytes.length === out.size),
+    `download link serves the file (${bytes.length} bytes, attachment disposition, sandboxed; link ${out.download_url.length} chars)`);
+  const tampered = out.download_url.replace(/\/download\/dl\.(.)/, (_, ch) => `/download/dl.${ch === "A" ? "B" : "A"}`);
+  assert((await fetch(tampered)).status === 410, "tampered download link rejected");
+}
+const pdf = await attachment("attachment:application/pdf", (a) => /pdf/i.test(a.content_type ?? "") || /\.pdf$/i.test(a.filename ?? ""));
+if (pdf) {
+  const { out, chars } = pdf;
+  assert((out.text?.length > 0 || out.note) && chars < 60_000, `PDF -> its text, not the file (${out.text_length ?? 0} chars of text${out.next_offset ? `, continues at ${out.next_offset}` : ""}${out.note ? `; note: ${out.note}` : ""}; result ${chars} chars)`);
+}
+const big = await attachment("larger:5mb has:attachment", (a) => (a.size ?? 0) > 4_700_000);
+if (big) {
+  const { out, chars } = big;
+  const { resp, bytes, ms } = await fetchLink(out.download_url);
+  assert(chars < 60_000 && resp.status === 200 && bytes.length > 4_500_000 && (!out.size || bytes.length === out.size),
+    `large attachment streams through the link (${(bytes.length / 1e6).toFixed(1)} MB in ${ms} ms)`);
 }
 await c.close();
 

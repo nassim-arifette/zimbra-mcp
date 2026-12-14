@@ -16,6 +16,8 @@
 //   PUBLIC_URL            optional: public base URL (default: from request headers)
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import crypto from "node:crypto";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { discoverZimbraUrl, probeZimbra } from "./discover.js";
 import { normalizeZimbraUrl, safeFetch } from "./net.js";
 import { errorPage, homeHeaders, homePage, loginPage } from "./pages.js";
@@ -27,6 +29,7 @@ const REPO_URL = "https://github.com/nassim-arifette/zimbra-mcp";
 const ACCESS_TTL = 3600; // seconds
 const REFRESH_TTL = 90 * 86400;
 const CODE_TTL = 300;
+const DOWNLOAD_TTL = 3600;
 
 // ---------- crypto ----------
 function key() {
@@ -175,6 +178,8 @@ const T = {
   badServer: (m) => `Invalid server address: ${m}`,
   unknownClient: "Unknown application (invalid client_id). Remove and re-add the connector.",
   badRedirect: "redirect_uri not allowed for this application.",
+  linkExpired: "This download link has expired. Ask your assistant for the attachment again.",
+  downloadFailed: (m) => `Could not get the file from Zimbra (${m}). Ask your assistant for the attachment again.`,
   error: "Error",
 };
 
@@ -390,7 +395,7 @@ async function mcp(req, res) {
     );
   }
   const client = zimbraClient({ url: at.zu, user: at.u, token: at.zt, tokenExpires: at.zte });
-  const server = createZimbraServer({ url: at.zu, user: at.u, timeZone: at.tz, remote: true, getClient: () => client });
+  const server = createZimbraServer({ url: at.zu, user: at.u, timeZone: at.tz, remote: true, getClient: () => client, downloadUrl: downloadUrl(base, at) });
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on("close", () => {
     transport.close();
@@ -399,6 +404,56 @@ async function mcp(req, res) {
   await server.connect(transport);
   const body = req.method === "POST" ? await readBody(req) : undefined;
   await transport.handleRequest(req, res, body);
+}
+
+// ---------- attachment downloads ----------
+// A download link carries, encrypted, the Zimbra session and which attachment it is for. It only
+// fetches that one file, and expires after an hour or with the Zimbra session, whichever comes first.
+function downloadUrl(base, at) {
+  return (m, p, filename) => {
+    const left = Number.isFinite(at.zte) ? Math.floor((at.zte - Date.now()) / 1000) : DOWNLOAD_TTL;
+    const ttl = Math.max(60, Math.min(DOWNLOAD_TTL, left));
+    const name = encodeURIComponent(String(filename || "attachment").replace(/[\\/]/g, "_"));
+    return { url: `${base}/download/${seal("dl", { z: at.zu, u: at.u, t: at.zt, m, p }, ttl)}/${name}`, minutes: Math.floor(ttl / 60) };
+  };
+}
+
+const FILE_HEADERS = {
+  "Cache-Control": "private, no-store",
+  "X-Content-Type-Options": "nosniff",
+  // never let a file render on this site (an HTML attachment could run scripts)
+  "Content-Security-Policy": "default-src 'none'; sandbox",
+  "Referrer-Policy": "no-referrer",
+  "X-Robots-Tag": "noindex",
+};
+const rfc5987 = (s) => encodeURIComponent(s).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+
+async function download(req, res, path) {
+  const d = unseal("dl", path.split("/")[2]);
+  if (!d?.z || !isAllowedHost(d.z) || (FIXED_URL && d.z !== FIXED_URL)) return send(res, 410, errorPage(T, T.linkExpired), PAGE_HEADERS);
+  let file;
+  try {
+    file = await zimbraClient({ url: d.z, user: d.u, token: d.t }).openPart(d.m, d.p);
+  } catch (e) {
+    return send(res, 502, errorPage(T, T.downloadFailed(e.message)), PAGE_HEADERS);
+  }
+  const name = file.filename.replace(/[\x00-\x1f\x7f]/g, "_");
+  res.writeHead(200, {
+    ...FILE_HEADERS,
+    "Content-Type": file.contentType || "application/octet-stream",
+    "Content-Disposition": `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, "_")}"; filename*=UTF-8''${rfc5987(name)}`,
+    ...(file.size ? { "Content-Length": String(file.size) } : {}),
+  });
+  if (req.method === "HEAD" || !file.body) {
+    file.body?.cancel().catch(() => {});
+    return res.end();
+  }
+  // streamed, so files can be larger than the hosting platform's response size limit
+  try {
+    await pipeline(Readable.fromWeb(file.body), res);
+  } catch {
+    res.destroy(); // the browser went away, or Zimbra stopped mid-file
+  }
 }
 
 // ---------- router ----------
@@ -426,6 +481,7 @@ export default async function handler(req, res) {
     if (path === "/authorize" && req.method === "POST") return await authorizePost(req, res);
     if (path === "/token" && req.method === "POST") return await token(req, res);
     if (path === "/mcp" || path === "/sse") return await mcp(req, res);
+    if (path.startsWith("/download/") && (req.method === "GET" || req.method === "HEAD")) return await download(req, res, path);
     if (path === "/") {
       const nonce = b64u(crypto.randomBytes(16));
       return send(res, 200, homePage({ base, nonce, repo: REPO_URL }), homeHeaders(nonce));

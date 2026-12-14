@@ -94,6 +94,8 @@ The server has no database and keeps nothing. When you sign in, it checks your p
 
 Your AI app keeps these, not the server. If you change your Zimbra password, the long-lived token stops working at its next renewal and you sign in again. Your emails are fetched when you ask for something and go to the AI app you're using, the same as with any other connector.
 
+Attachment download links are encrypted the same way. Each one opens a single file and expires after an hour, so don't share them.
+
 If you'd rather not trust my copy of the server, [host your own](#host-your-own-copy). It's free on Vercel's hobby plan and takes about five minutes.
 
 ## What the assistant can do
@@ -103,7 +105,7 @@ If you'd rather not trust my copy of the server, [host your own](#host-your-own-
 | `zimbra_search_messages` | Search with Zimbra's syntax: `in:inbox is:unread`, `from:alice subject:exam`, `after:12/01/2026 has:attachment` |
 | `zimbra_search_threads` | The same, grouped by conversation |
 | `zimbra_get_message`, `zimbra_get_thread` | Read one email or a whole conversation |
-| `zimbra_download_attachment` | Open an attachment: text, images, PDFs, Office files |
+| `zimbra_download_attachment` | Get an attachment: a download link for you (a saved file when run locally), and the text of text files and PDFs for the assistant |
 | `zimbra_send_message` | Write and send a new email, with attachments |
 | `zimbra_reply`, `zimbra_forward` | Reply, reply all, or forward with the original attachments, either sent directly or saved as a draft |
 | `zimbra_list_drafts`, `zimbra_save_draft`, `zimbra_send_draft`, `zimbra_delete_draft` | Work with drafts |

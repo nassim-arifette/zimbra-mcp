@@ -1,6 +1,7 @@
 // Tool definitions shared by the local (stdio) and remote (HTTP/OAuth) servers.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { readAtMost } from "./zimbra.js";
 
 // ---------- helpers ----------
 const asArray = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
@@ -54,6 +55,33 @@ function htmlToText(html) {
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+// ---------- attachments ----------
+// Files are never put in tool results whole: a 5 MB PDF is ~7 million characters of base64, enough
+// to fill a chat. The assistant gets the text of text files and PDFs, a page at a time; the user gets
+// a download link (remote server) or the saved file (local server).
+const TEXT_TYPES = /^text\/|json|xml|csv|calendar|javascript|yaml|markdown/i;
+const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp)$/;
+const READ_LIMIT = 25_000_000; // bytes the remote server reads to get a file's text
+const IMAGE_LIMIT = 3_000_000;
+
+function decodeText(data, contentType = "") {
+  const charset = /charset="?([\w.:-]+)/i.exec(contentType)?.[1] ?? "utf-8";
+  let s;
+  try {
+    s = new TextDecoder(charset).decode(data);
+  } catch {
+    s = new TextDecoder().decode(data);
+  }
+  return /^text\/html/i.test(contentType) ? htmlToText(s) : s;
+}
+
+async function pdfText(data) {
+  const { getDocumentProxy, extractText } = await import("unpdf"); // loaded only for PDFs
+  const { text } = await extractText(await getDocumentProxy(new Uint8Array(data)), { mergePages: false });
+  if (!text.some((t) => t.trim())) return "";
+  return text.map((t, i) => `[Page ${i + 1}]\n${t.trim()}`).join("\n\n");
 }
 
 function walkParts(mp, cb) {
@@ -240,7 +268,9 @@ const prefixed = (prefix, su = "") => (new RegExp(`^${prefix}\\s*:`, "i").test(s
  * @param {string} [cfg.user]
  * @param {string} cfg.url
  * @param {boolean} [cfg.readOnly]
- * @param {boolean} [cfg.remote]  remote mode: no local filesystem (attachments returned inline)
+ * @param {boolean} [cfg.remote]  remote mode: no local filesystem (attachments come as download links)
+ * @param {(messageId: string, part: string, filename: string) => {url: string, minutes: number}} [cfg.downloadUrl]
+ *   remote mode: makes the download link for an attachment
  * @param {string} [cfg.downloadDir]
  */
 export function createZimbraServer(cfg) {
@@ -360,38 +390,67 @@ server.registerTool(
   "zimbra_download_attachment",
   {
     title: "Get an attachment",
-    description: cfg.remote
-      ? "Fetch an attachment (message id + part number from zimbra_get_message). Text files are returned as text, " +
-        "images as images, other files (PDF, Office…) as an embedded base64 resource."
-      : "Download an attachment (message id + part number from zimbra_get_message) to a local file. " +
-        "Returns the file path; for text-like files also returns the content.",
+    description:
+      (cfg.remote
+        ? "Get an attachment (message id + part number from zimbra_get_message). Returns download_url, a link that downloads " +
+          "the file, valid for about an hour: give it to the user as a markdown link when they want the file. "
+        : "Save an attachment (message id + part number from zimbra_get_message) to a local file and return its path. ") +
+      "For text files and PDFs it also returns the text, max_chars at a time (next_offset tells where to continue). " +
+      "The file itself is not returned; set view_image=true only when you need to look at a picture.",
     inputSchema: {
       message_id: z.string(),
       part: z.string().describe("MIME part number, e.g. '2' or '2.1'"),
+      max_chars: z.number().int().min(0).max(200000).default(20000).describe("How much text to return for text files and PDFs (0 = none)"),
+      offset: z.number().int().min(0).default(0).describe("Where to start in the text, to read a long file in pieces"),
+      view_image: z.boolean().default(false).describe("Also return the image itself (PNG, JPEG, GIF or WebP up to 3 MB)"),
     },
     annotations: { readOnlyHint: !!cfg.remote, destructiveHint: false, openWorldHint: true },
   },
-  tool(async ({ message_id, part }) => {
-    const { filename, contentType, data } = await zc().fetchPart(message_id, part);
-    const ct = (contentType ?? "application/octet-stream").split(";")[0].trim();
-    const isText = /^text\/|json|xml|csv|calendar|javascript/i.test(ct);
-    const meta = { filename, content_type: ct, size: data.length };
-    if (!cfg.remote) {
-      meta.file = zc().savePart(cfg.downloadDir, message_id, filename, data);
-      if (isText && data.length < 500_000) meta.content = data.toString("utf8");
-      return ok(meta);
+  tool(async ({ message_id, part, max_chars, offset, view_image }) => {
+    const p = await zc().openPart(message_id, part);
+    const ct = (p.contentType ?? "application/octet-stream").split(";")[0].trim().toLowerCase();
+    const isPdf = ct === "application/pdf" || /\.pdf$/i.test(p.filename);
+    const wantText = max_chars > 0 && (isPdf || TEXT_TYPES.test(ct));
+    const wantImage = view_image && IMAGE_TYPES.test(ct);
+    const out = { filename: p.filename, content_type: ct, size: p.size };
+    let data = null;
+    if (!cfg.remote || wantText || wantImage) {
+      data = await readAtMost(p.body, cfg.remote ? READ_LIMIT : Infinity);
+      if (data) out.size = data.length;
+    } else {
+      p.body?.cancel().catch(() => {});
     }
-    if (isText) return ok({ ...meta, content: data.toString("utf8").slice(0, 200_000) });
-    if (data.length > 8_000_000) throw new Error(`Attachment too large to return inline (${data.length} bytes)`);
-    if (/^image\/(png|jpe?g|gif|webp)$/.test(ct)) {
-      return { content: [{ type: "text", text: JSON.stringify(meta) }, { type: "image", data: data.toString("base64"), mimeType: ct }] };
+    if (cfg.remote) {
+      const link = cfg.downloadUrl(message_id, part, p.filename);
+      out.download_url = link.url;
+      out.link_valid_minutes = link.minutes;
+    } else {
+      out.file = zc().savePart(cfg.downloadDir, message_id, p.filename, data);
     }
-    return {
-      content: [
-        { type: "text", text: JSON.stringify(meta) },
-        { type: "resource", resource: { uri: `zimbra://message/${message_id}/part/${part}/${encodeURIComponent(filename)}`, mimeType: ct, blob: data.toString("base64") } },
-      ],
-    };
+
+    if (wantText && !data) out.note = "Too large to read here; the user can open it from the link.";
+    else if (wantText) {
+      let text = null;
+      try {
+        text = isPdf ? await pdfText(data) : decodeText(data, p.contentType ?? "");
+      } catch (e) {
+        out.note = `Could not read the text of this file: ${e.message}`;
+      }
+      if (text === "") out.note = isPdf ? "This PDF has no text layer (probably a scan)." : "The file is empty.";
+      else if (text != null) {
+        out.text = text.slice(offset, offset + max_chars);
+        out.text_length = text.length;
+        if (offset + max_chars < text.length) out.next_offset = offset + max_chars;
+      }
+    } else if (max_chars > 0 && !IMAGE_TYPES.test(ct)) {
+      out.note = "Only the text of text files and PDFs can be read here.";
+    }
+
+    const content = [];
+    if (wantImage && data && data.length <= IMAGE_LIMIT) content.push({ type: "image", data: data.toString("base64"), mimeType: ct });
+    else if (wantImage) out.note = "Image too large to show (3 MB max).";
+    content.unshift({ type: "text", text: JSON.stringify(out, null, 2) });
+    return { content };
   }),
 );
 

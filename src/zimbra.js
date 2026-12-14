@@ -15,6 +15,18 @@ const NS = {
   mail: "urn:zimbraMail",
 };
 
+/** Read a web stream into a Buffer. Returns null, and stops the download, past maxBytes. */
+export async function readAtMost(body, maxBytes = Infinity) {
+  const chunks = [];
+  let n = 0;
+  for await (const chunk of body ?? []) {
+    n += chunk.length;
+    if (n > maxBytes) return null; // leaving the loop cancels the stream
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 export class ZimbraClient {
   /**
    * @param {{url: string, user: string, password?: string, token?: string, tokenExpires?: number, fetch?: typeof fetch}} opts
@@ -107,13 +119,18 @@ export class ZimbraClient {
     return { Cookie: `ZM_AUTH_TOKEN=${this.token}` };
   }
 
-  /** Fetch a MIME part of a message; returns {filename, contentType, data}. */
-  async fetchPart(msgId, part) {
+  /**
+   * Start downloading a MIME part of a message. Returns {filename, contentType, size, body}:
+   * read `body` (a web ReadableStream) or cancel it. `size` is set only when the server sends it.
+   */
+  async openPart(msgId, part) {
     await this.#ensureAuth();
     const u = `${this.url}/service/home/~/?auth=co&id=${encodeURIComponent(msgId)}&part=${encodeURIComponent(part)}`;
     const res = await this.fetch(u, { headers: this.#cookie() });
-    if (!res.ok) throw new ZimbraError(`Download failed: HTTP ${res.status}`);
-    const data = Buffer.from(await res.arrayBuffer());
+    if (!res.ok) {
+      res.body?.cancel().catch(() => {});
+      throw new ZimbraError(`Download failed: HTTP ${res.status}`);
+    }
     let filename = `part-${part}`;
     const cd = res.headers.get("content-disposition") || "";
     const m = cd.match(/filename\*=(?:UTF-8'')?([^;]+)/i) || cd.match(/filename="?([^";]+)"?/i);
@@ -124,7 +141,15 @@ export class ZimbraClient {
         filename = m[1];
       }
     }
-    return { filename, contentType: res.headers.get("content-type"), data };
+    // fetch() unzips compressed bodies, so the announced length only holds without Content-Encoding
+    const size = res.headers.get("content-encoding") ? 0 : Number(res.headers.get("content-length"));
+    return { filename, contentType: res.headers.get("content-type"), size: size > 0 ? size : undefined, body: res.body };
+  }
+
+  /** Fetch a MIME part of a message; returns {filename, contentType, data}. */
+  async fetchPart(msgId, part) {
+    const p = await this.openPart(msgId, part);
+    return { filename: p.filename, contentType: p.contentType, data: await readAtMost(p.body) };
   }
 
   /** Save fetched data under destDir/<msgId>/<filename>; returns the path. */
