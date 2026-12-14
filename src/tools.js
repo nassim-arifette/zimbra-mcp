@@ -1,6 +1,7 @@
 // Tool definitions shared by the local (stdio) and remote (HTTP/OAuth) servers.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { documentKind, documentText } from "./documents.js";
 import { readAtMost } from "./zimbra.js";
 
 // ---------- helpers ----------
@@ -59,9 +60,10 @@ function htmlToText(html) {
 
 // ---------- attachments ----------
 // Files are never put in tool results whole: a 5 MB PDF is ~7 million characters of base64, enough
-// to fill a chat. The assistant gets the text of text files and PDFs, a page at a time; the user gets
-// a download link (remote server) or the saved file (local server).
-const TEXT_TYPES = /^text\/|json|xml|csv|calendar|javascript|yaml|markdown/i;
+// to fill a chat, and AI apps don't let a connector hand them a file the way an upload does. So the
+// assistant gets the text of text files, PDFs and Office documents, a piece at a time; the user gets a
+// download link (remote server) or the saved file (local server).
+const TEXT_TYPES = /^text\/|[/+](json|xml|csv|yaml|x-yaml|javascript|sql)$/i;
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp)$/;
 const READ_LIMIT = 25_000_000; // bytes the remote server reads to get a file's text
 const IMAGE_LIMIT = 3_000_000;
@@ -75,13 +77,6 @@ function decodeText(data, contentType = "") {
     s = new TextDecoder().decode(data);
   }
   return /^text\/html/i.test(contentType) ? htmlToText(s) : s;
-}
-
-async function pdfText(data) {
-  const { getDocumentProxy, extractText } = await import("unpdf"); // loaded only for PDFs
-  const { text } = await extractText(await getDocumentProxy(new Uint8Array(data)), { mergePages: false });
-  if (!text.some((t) => t.trim())) return "";
-  return text.map((t, i) => `[Page ${i + 1}]\n${t.trim()}`).join("\n\n");
 }
 
 function walkParts(mp, cb) {
@@ -395,12 +390,13 @@ server.registerTool(
         ? "Get an attachment (message id + part number from zimbra_get_message). Returns download_url, a link that downloads " +
           "the file, valid for about an hour: give it to the user as a markdown link when they want the file. "
         : "Save an attachment (message id + part number from zimbra_get_message) to a local file and return its path. ") +
-      "For text files and PDFs it also returns the text, max_chars at a time (next_offset tells where to continue). " +
+      "For text files, PDFs and Word, Excel, PowerPoint or LibreOffice documents it also returns their text, so you can " +
+      "read and analyze them, max_chars at a time (next_offset tells where to continue). " +
       "The file itself is not returned; set view_image=true only when you need to look at a picture.",
     inputSchema: {
       message_id: z.string(),
       part: z.string().describe("MIME part number, e.g. '2' or '2.1'"),
-      max_chars: z.number().int().min(0).max(200000).default(20000).describe("How much text to return for text files and PDFs (0 = none)"),
+      max_chars: z.number().int().min(0).max(200000).default(20000).describe("How much text to return (0 = none)"),
       offset: z.number().int().min(0).default(0).describe("Where to start in the text, to read a long file in pieces"),
       view_image: z.boolean().default(false).describe("Also return the image itself (PNG, JPEG, GIF or WebP up to 3 MB)"),
     },
@@ -409,8 +405,8 @@ server.registerTool(
   tool(async ({ message_id, part, max_chars, offset, view_image }) => {
     const p = await zc().openPart(message_id, part);
     const ct = (p.contentType ?? "application/octet-stream").split(";")[0].trim().toLowerCase();
-    const isPdf = ct === "application/pdf" || /\.pdf$/i.test(p.filename);
-    const wantText = max_chars > 0 && (isPdf || TEXT_TYPES.test(ct));
+    const kind = documentKind(ct, p.filename); // pdf, docx, xlsx… or null
+    const wantText = max_chars > 0 && (!!kind || TEXT_TYPES.test(ct));
     const wantImage = view_image && IMAGE_TYPES.test(ct);
     const out = { filename: p.filename, content_type: ct, size: p.size };
     let data = null;
@@ -432,18 +428,18 @@ server.registerTool(
     else if (wantText) {
       let text = null;
       try {
-        text = isPdf ? await pdfText(data) : decodeText(data, p.contentType ?? "");
+        text = kind ? await documentText(kind, data) : decodeText(data, p.contentType ?? "");
       } catch (e) {
         out.note = `Could not read the text of this file: ${e.message}`;
       }
-      if (text === "") out.note = isPdf ? "This PDF has no text layer (probably a scan)." : "The file is empty.";
+      if (text === "") out.note = kind === "pdf" ? "This PDF has no text layer (probably a scan)." : "The file has no text.";
       else if (text != null) {
         out.text = text.slice(offset, offset + max_chars);
         out.text_length = text.length;
         if (offset + max_chars < text.length) out.next_offset = offset + max_chars;
       }
     } else if (max_chars > 0 && !IMAGE_TYPES.test(ct)) {
-      out.note = "Only the text of text files and PDFs can be read here.";
+      out.note = "Only text files, PDFs and Office documents can be read here (not this file type, e.g. old .doc/.xls or archives).";
     }
 
     const content = [];

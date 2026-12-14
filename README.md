@@ -105,7 +105,7 @@ If you'd rather not trust my copy of the server, [host your own](#host-your-own-
 | `zimbra_search_messages` | Search with Zimbra's syntax: `in:inbox is:unread`, `from:alice subject:exam`, `after:12/01/2026 has:attachment` |
 | `zimbra_search_threads` | The same, grouped by conversation |
 | `zimbra_get_message`, `zimbra_get_thread` | Read one email or a whole conversation |
-| `zimbra_download_attachment` | Get an attachment: a download link for you (a saved file when run locally), and the text of text files and PDFs for the assistant |
+| `zimbra_download_attachment` | Get an attachment: a download link for you (a saved file when run locally), and for the assistant the text of PDFs, Word, Excel, PowerPoint, LibreOffice and text files |
 | `zimbra_send_message` | Write and send a new email, with attachments |
 | `zimbra_reply`, `zimbra_forward` | Reply, reply all, or forward with the original attachments, either sent directly or saved as a draft |
 | `zimbra_list_drafts`, `zimbra_save_draft`, `zimbra_send_draft`, `zimbra_delete_draft` | Work with drafts |
@@ -162,6 +162,7 @@ npm test                   # starts the local server, lists tools, lists folders
 node test/full.js          # runs every tool on your mailbox; only touches drafts and tags it creates
 node test/remote.js [url]  # sign-in flow, token refresh, SSRF checks and tool calls over HTTP
 node test/discover.js      # server detection for a few real schools
+node test/documents.js     # text from PDF, Word, Excel, PowerPoint and LibreOffice files (offline)
 ```
 
 Without a URL, `test/remote.js` starts a server on your machine. The tests use the account saved by `npm run setup`.

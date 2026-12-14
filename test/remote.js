@@ -124,6 +124,10 @@ if (pdf) {
   const { out, chars } = pdf;
   assert((out.text?.length > 0 || out.note) && chars < 60_000, `PDF -> its text, not the file (${out.text_length ?? 0} chars of text${out.next_offset ? `, continues at ${out.next_offset}` : ""}${out.note ? `; note: ${out.note}` : ""}; result ${chars} chars)`);
 }
+for (const [label, query, re] of [["Word", "attachment:word", /wordprocessingml|\.docx$/i], ["Excel", "attachment:excel", /spreadsheetml|\.xlsx$/i], ["PowerPoint", "attachment:ppt", /presentationml|\.pptx$/i]]) {
+  const doc = await attachment(query, (a) => re.test(`${a.content_type} ${a.filename}`));
+  if (doc) assert(doc.out.text_length > 0 && doc.chars < 60_000, `${label} -> its text (${doc.out.text_length} chars of text; result ${doc.chars} chars)`);
+}
 const big = await attachment("larger:5mb has:attachment", (a) => (a.size ?? 0) > 4_700_000);
 if (big) {
   const { out, chars } = big;
