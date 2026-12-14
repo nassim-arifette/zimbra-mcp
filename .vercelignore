@@ -1,0 +1,7 @@
+test/
+bin/
+README.md
+LICENSE
+*.bak
+src/server.js
+src/config.js

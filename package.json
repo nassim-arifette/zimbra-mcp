@@ -1,0 +1,43 @@
+{
+  "name": "zimbra-mcp",
+  "version": "1.1.0",
+  "description": "MCP server for any Zimbra mailbox — use your school/company email from Claude, ChatGPT, Gemini and Codex (hosted OAuth connector or local stdio)",
+  "scripts": {
+    "start": "node src/server.js",
+    "setup": "node bin/setup.js",
+    "register": "node bin/setup.js --register",
+    "unregister": "node bin/setup.js --unregister",
+    "test": "node test/smoke.js"
+  },
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "undici": "^8.14.1",
+    "zod": "^4.6.7"
+  },
+  "bin": {
+    "zimbra-mcp": "src/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "api/index.js",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "zimbra",
+    "email",
+    "claude",
+    "chatgpt",
+    "gemini",
+    "codex",
+    "oauth"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nassim-arifette/zimbra-mcp.git"
+  },
+  "homepage": "https://github.com/nassim-arifette/zimbra-mcp#readme",
+  "private": true
+}
