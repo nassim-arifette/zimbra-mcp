@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Local MCP server (stdio) — for Claude Code / Claude Desktop / Codex / Antigravity / Gemini CLI on this machine.
+// Local MCP server (stdio) — for Claude Code / Claude Desktop / Codex / Antigravity on this machine.
 // For claude.ai / ChatGPT and other web apps, use the remote server (src/remote.js, deployed via api/index.js).
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { loadConfig } from "./config.js";

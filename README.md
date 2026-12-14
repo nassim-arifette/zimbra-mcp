@@ -1,12 +1,16 @@
 # Zimbra MCP
 
-Use your Zimbra email from Claude, ChatGPT, Gemini and Codex.
+Let your AI assistant read and answer your school or work email, if it runs on Zimbra. It works with Claude, ChatGPT, Gemini, Codex and Antigravity.
 
-My school (École polytechnique) runs Zimbra, and none of the AI apps could read it: they have Gmail and Outlook connectors, nothing for Zimbra. So I wrote one. It works with any Zimbra server that lets you sign in with an email and a password, which covers a lot of universities, schools and companies.
+You paste one link into your AI app and sign in with your usual email and password. Then you can ask things like "what did the registrar send me this week?" or "draft a reply to my advisor", and the assistant works with your actual mailbox, calendar and contacts. There's nothing to install.
 
-**Connector URL:** `https://zimbra-mcp-six.vercel.app/mcp`
+Many universities and companies run their email on Zimbra. If you're not sure about yours, open your webmail: the Zimbra name usually shows on the sign-in page or in the menus. [Will it work with my school or company?](#will-it-work-with-my-school-or-company) lists the setups it can't handle.
 
-The [website](https://zimbra-mcp-six.vercel.app) has the same instructions with copy buttons.
+I built this because my school, École polytechnique, uses Zimbra, and the AI apps only had connectors for Gmail and Outlook. It's free and open source.
+
+**Connector URL** (the link you paste into your app): `https://zimbra-mcp-six.vercel.app/mcp`
+
+The [website](https://zimbra-mcp-six.vercel.app) has the same steps with copy buttons.
 
 ## Connect it
 
@@ -41,7 +45,7 @@ OpenAI only lists this for Business, Enterprise and Edu plans, on the web. If yo
 4. Sign in on the Zimbra page.
 5. In a chat, type `@` and pick the app. It then works in the phone app too.
 
-Google only offers custom apps to people 18 or older in the US who use a personal Google account, with Gemini in English and History turned on. Elsewhere, use Antigravity or Gemini CLI below.
+Google only offers custom apps to people 18 or older in the US who use a personal Google account, with Gemini in English and History turned on. Elsewhere, use Antigravity below.
 
 ### Coding agents
 
@@ -50,11 +54,9 @@ Google only offers custom apps to people 18 or older in the US who use a persona
 | Claude Code | `claude mcp add --transport http zimbra https://zimbra-mcp-six.vercel.app/mcp` | `/mcp` and pick *Authenticate* |
 | Codex | `codex mcp add zimbra --url https://zimbra-mcp-six.vercel.app/mcp` | `codex mcp login zimbra` |
 | Antigravity | `agy mcp add zimbra https://zimbra-mcp-six.vercel.app/mcp` | `/mcp`, pick zimbra, *Authenticate*, then paste the code the browser shows |
-| Gemini CLI | `gemini mcp add --transport http zimbra https://zimbra-mcp-six.vercel.app/mcp` | `/mcp auth zimbra` |
-
 ### Or let your agent set it up
 
-Paste this into Claude Code, Codex, Gemini CLI, Antigravity or Cursor:
+Paste this into Claude Code, Codex, Antigravity or Cursor:
 
 ```text
 Install the Zimbra MCP connector for me.

@@ -1,7 +1,7 @@
 {
   "name": "zimbra-mcp",
   "version": "1.1.0",
-  "description": "MCP server for any Zimbra mailbox — use your school/company email from Claude, ChatGPT, Gemini and Codex (hosted OAuth connector or local stdio)",
+  "description": "Let your AI assistant read and answer your Zimbra school or work email. Works with Claude, ChatGPT, Gemini, Codex and Antigravity, as a hosted connector or a local server.",
   "scripts": {
     "start": "node src/server.js",
     "setup": "node bin/setup.js",

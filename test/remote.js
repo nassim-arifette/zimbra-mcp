@@ -43,7 +43,7 @@ assert(badType.status === 302 && badLoc.searchParams.get("error") === "unsupport
 const home = await fetch(`${base}/`);
 const homeHtml = await home.text();
 const nonce = home.headers.get("content-security-policy")?.match(/'nonce-([^']+)'/)?.[1];
-assert(home.status === 200 && nonce && homeHtml.includes(`<script nonce="${nonce}">`) && (homeHtml.match(/data-copy=/g) || []).length === 6, "home page: 6 copy buttons, script allowed by CSP nonce");
+assert(home.status === 200 && nonce && homeHtml.includes(`<script nonce="${nonce}">`) && (homeHtml.match(/data-copy=/g) || []).length === 5, "home page: 5 copy buttons, script allowed by CSP nonce");
 
 const form = (extra) => fetch(`${base}/authorize`, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept-Language": "en" }, body: new URLSearchParams({ ...params, ...extra }) });
 const errOf = async (r) => (await r.text()).match(/class="err"[^>]*>([^<]*)/)?.[1] ?? "";
