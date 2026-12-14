@@ -80,7 +80,7 @@ const H = {
   copyCmd: (who) => `Copy the ${who} command`,
   copyPrompt: "Copy message",
   inApp: "In an app",
-  claude: "Settings → Connectors → Add custom connector → paste the URL → Connect. It then follows your account on the web, the desktop app and mobile.",
+  claude: "Customize → Connectors → + Add → Add custom connector → paste the URL → Continue → Add → Connect. It then follows your account to the desktop app and mobile.",
   chatgpt: "Plugins → + button → Add custom MCP server → paste the URL under Connection, choose OAuth → Create as a plugin. OpenAI only offers this on Business, Enterprise and Edu plans.",
   gemini: "Settings → Connected Apps → Add a custom app → paste the URL → Next. Google only offers custom apps in the US, on personal accounts.",
   inTerminal: "In a terminal",

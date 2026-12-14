@@ -12,11 +12,12 @@ The [website](https://zimbra-mcp-six.vercel.app) has the same instructions with 
 
 ### Claude (web, desktop app, phone)
 
-1. Open Settings → Connectors → *Add custom connector*.
-2. Paste the URL and click *Connect*.
-3. Sign in with your Zimbra email and password on the page that opens.
+1. On claude.ai, open Customize → *Connectors*, click *+ Add*, then *Add custom connector*.
+2. Paste the URL, click *Continue*, keep OAuth as the sign-in method and click *Add*.
+3. Click *Connect* and sign in with your Zimbra email and password on the page that opens.
+4. In a chat, turn it on from the *+* button → *Connectors*.
 
-You only do this once. The connector then shows up on claude.ai, in the desktop app, on your phone and in Claude Code.
+You only do this once. The connector then follows your account to the desktop app, your phone and Claude Code. The Free plan allows one custom connector. On a paid plan you can also start from a terminal with `claude mcp add --web zimbra https://zimbra-mcp-six.vercel.app/mcp`.
 
 ### ChatGPT
 
