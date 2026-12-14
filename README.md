@@ -83,7 +83,7 @@ It won't work in two cases:
 - Your login goes through a single sign-on page (CAS, Shibboleth, SAML) that also guards the Zimbra API. ENS Lyon is set up like this, for example.
 - Your account has Zimbra's two-factor authentication turned on.
 
-Sign-in is tested with École polytechnique, and server detection with about 60 French universities and schools (`node test/discover.js`). If it fails for yours, open an issue and tell me which server. Addresses the auto-detection misses can go in [`src/discover.js`](src/discover.js).
+Sign-in is tested with École polytechnique. Server detection finds about 70 French universities and schools, plus the Zimbra schools we tried in Algeria, Brazil, Bulgaria, Cuba, Germany, India, Italy, Poland, Portugal and Senegal (`node test/discover.js` checks a sample). If it fails for yours, open an issue and tell me which server. Addresses the auto-detection misses can go in [`src/discover.js`](src/discover.js).
 
 ## Is my password safe?
 
