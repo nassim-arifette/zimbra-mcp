@@ -409,12 +409,22 @@ async function mcp(req, res) {
 // ---------- attachment downloads ----------
 // A download link carries, encrypted, the Zimbra session and which attachment it is for. It only
 // fetches that one file, and expires after an hour or with the Zimbra session, whichever comes first.
+// The assistant copies the link into its answer, so keep it short: the Zimbra host without https://,
+// and the session token ("0_<hex mac>_<hex of readable text>") with its text part un-hexed.
+function packZt(t) {
+  const m = /^(\d+)_([0-9a-f]+)_((?:[0-9a-f]{2})+)$/.exec(t);
+  const packed = m && [m[1], m[2], Buffer.from(m[3], "hex").toString("latin1")];
+  return packed && /^[\x20-\x7e]*$/.test(packed[2]) && unpackZt(packed) === t ? packed : t;
+}
+const unpackZt = (t) => (Array.isArray(t) ? `${t[0]}_${t[1]}_${Buffer.from(t[2], "latin1").toString("hex")}` : t);
+
 function downloadUrl(base, at) {
   return (m, p, filename) => {
     const left = Number.isFinite(at.zte) ? Math.floor((at.zte - Date.now()) / 1000) : DOWNLOAD_TTL;
     const ttl = Math.max(60, Math.min(DOWNLOAD_TTL, left));
     const name = encodeURIComponent(String(filename || "attachment").replace(/[\\/]/g, "_"));
-    return { url: `${base}/download/${seal("dl", { z: at.zu, u: at.u, t: at.zt, m, p }, ttl)}/${name}`, minutes: Math.floor(ttl / 60) };
+    const token = seal("dl", { h: new URL(at.zu).host, t: packZt(at.zt), m, p }, ttl);
+    return { url: `${base}/download/${token}/${name}`, minutes: Math.floor(ttl / 60) };
   };
 }
 
@@ -430,10 +440,12 @@ const rfc5987 = (s) => encodeURIComponent(s).replace(/['()*]/g, (c) => `%${c.cha
 
 async function download(req, res, path) {
   const d = unseal("dl", path.split("/")[2]);
-  if (!d?.z || !isAllowedHost(d.z) || (FIXED_URL && d.z !== FIXED_URL)) return send(res, 410, errorPage(T, T.linkExpired), PAGE_HEADERS);
+  const zu = d?.h && `https://${d.h}`;
+  if (!zu || !isAllowedHost(zu) || (FIXED_URL && zu !== FIXED_URL)) return send(res, 410, errorPage(T, T.linkExpired), PAGE_HEADERS);
   let file;
   try {
-    file = await zimbraClient({ url: d.z, user: d.u, token: d.t }).openPart(d.m, d.p);
+    // a session token is enough to fetch the file; the account name isn't needed
+    file = await zimbraClient({ url: zu, user: "-", token: unpackZt(d.t) }).openPart(d.m, d.p);
   } catch (e) {
     return send(res, 502, errorPage(T, T.downloadFailed(e.message)), PAGE_HEADERS);
   }
