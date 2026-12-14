@@ -166,7 +166,8 @@ const T = {
       ? `Your credentials are checked directly with ${h} and are never stored on this server.`
       : "Your credentials are checked directly with your Zimbra server and are never stored on this server.",
   badCreds: (h) => `Wrong username or password (server: ${h}).`,
-  notFound: (d) => `Could not find the Zimbra server for "${d}" automatically. Please enter your webmail address below.`,  notZimbra: (h) => `${h} does not answer like a Zimbra server (or does not allow password login, e.g. behind SSO).`,
+  notFound: (d) => `Could not find the Zimbra server for "${d}" automatically. Please enter your webmail address below.`,
+  notZimbra: (h) => `${h} does not answer like a Zimbra server (or does not allow password login, e.g. behind SSO).`,
   hostNotAllowed: (h) => `The server ${h} is not allowed on this instance.`,
   userNotAllowed: (u) => `The account ${u} is not allowed on this instance.`,
   twoFactor: "Two-factor authentication is enabled on this account: it is not supported yet.",
