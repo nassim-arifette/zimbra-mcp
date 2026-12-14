@@ -81,10 +81,11 @@ const H = {
   copyPrompt: "Copy message",
   inApp: "In an app",
   claude: "Settings → Connectors → Add custom connector → paste the URL → Connect. It then follows your account on the web, the desktop app and mobile.",
-  chatgpt: "Settings → Apps & Connectors → Advanced → turn on Developer mode → Create → paste the URL, with OAuth authentication.",
+  chatgpt: "Plugins → + button → Add custom MCP server → paste the URL under Connection, choose OAuth → Create as a plugin. OpenAI only offers this on Business, Enterprise and Edu plans.",
+  gemini: "Settings → Connected Apps → Add a custom app → paste the URL → Next. Google only offers custom apps in the US, on personal accounts.",
   inTerminal: "In a terminal",
   terminalNote:
-    "Then sign in: <code>/mcp</code> in Claude Code, <code>codex mcp login zimbra</code> for Codex, <code>/mcp auth zimbra</code> in Gemini CLI.",
+    "Then sign in: <code>/mcp</code> in Claude Code or Antigravity, <code>codex mcp login zimbra</code> for Codex, <code>/mcp auth zimbra</code> in Gemini CLI.",
   byAgent: "Or ask your agent to install it",
   byAgentNote:
     "Paste this message into Claude Code, Codex, Gemini CLI, Antigravity or Cursor. The agent adds the connector and opens the sign-in page. You type the password yourself.",
@@ -144,6 +145,7 @@ export function homePage({ base, nonce, repo }) {
   const cmds = [
     ["Claude Code", `claude mcp add --transport http zimbra ${mcp}`],
     ["Codex", `codex mcp add zimbra --url ${mcp}`],
+    ["Antigravity", `agy mcp add zimbra ${mcp}`],
     ["Gemini CLI", `gemini mcp add --transport http zimbra ${mcp}`],
   ];
   const cmdRows = cmds
@@ -172,7 +174,7 @@ clearTimeout(b.t);b.t=setTimeout(()=>{b.classList.remove("done");b.innerHTML=o;L
 </div></div>
 
 <h2>${h.inApp}</h2>
-<dl><dt>Claude</dt><dd>${esc(h.claude)}</dd><dt>ChatGPT</dt><dd>${esc(h.chatgpt)}</dd></dl>
+<dl><dt>Claude</dt><dd>${esc(h.claude)}</dd><dt>ChatGPT</dt><dd>${esc(h.chatgpt)}</dd><dt>Gemini</dt><dd>${esc(h.gemini)}</dd></dl>
 
 <h2>${h.inTerminal}</h2>
 <div class="cmds">

@@ -20,7 +20,20 @@ You only do this once. The connector then shows up on claude.ai, in the desktop 
 
 ### ChatGPT
 
-Settings → Apps & Connectors → Advanced → turn on *Developer mode* → *Create*. Paste the URL and pick OAuth as the authentication. Developer mode isn't available on every plan.
+1. Open *Plugins* on chatgpt.com, click *+*, then *Add custom MCP server*.
+2. Name it Zimbra, paste the URL under *Connection* and choose OAuth for the authentication.
+3. Accept the warning, click *Create as a plugin* and install it.
+4. In a new chat, type `@`, pick Zimbra, and sign in when it asks.
+
+OpenAI only offers custom MCP servers on Business, Enterprise and Edu plans, on the web. In a Business workspace you may need an admin to add it.
+
+### Gemini (web and phone)
+
+1. On gemini.google.com, open Settings → *Connected Apps*.
+2. Under *Custom apps*, click *Add a custom app* and paste the URL.
+3. Click *Next* and sign in.
+
+It then works on the web and in the phone app: type `@` in a chat and pick it. Google only offers custom apps to people 18 or older in the US who use a personal Google account, with Gemini in English and History turned on. Elsewhere, use Antigravity or Gemini CLI below.
 
 ### Coding agents
 
@@ -28,6 +41,7 @@ Settings → Apps & Connectors → Advanced → turn on *Developer mode* → *Cr
 |---|---|---|
 | Claude Code | `claude mcp add --transport http zimbra https://zimbra-mcp-six.vercel.app/mcp` | `/mcp` and pick *Authenticate* |
 | Codex | `codex mcp add zimbra --url https://zimbra-mcp-six.vercel.app/mcp` | `codex mcp login zimbra` |
+| Antigravity | `agy mcp add zimbra https://zimbra-mcp-six.vercel.app/mcp` | `/mcp`, pick zimbra, *Authenticate*, then paste the code the browser shows |
 | Gemini CLI | `gemini mcp add --transport http zimbra https://zimbra-mcp-six.vercel.app/mcp` | `/mcp auth zimbra` |
 
 ### Or let your agent set it up

@@ -23,6 +23,7 @@ const prm = await j(await fetch(`${base}/.well-known/oauth-protected-resource`))
 assert(prm.body.authorization_servers?.[0], "protected resource metadata");
 const asm = await j(await fetch(`${base}/.well-known/oauth-authorization-server`));
 assert(asm.body.registration_endpoint, "authorization server metadata");
+assert(asm.body.scopes_supported?.includes("offline_access") && asm.body.authorization_response_iss_parameter_supported === true && asm.body.code_challenge_methods_supported?.includes("S256"), "metadata advertises offline_access, iss (RFC 9207) and S256");
 const unauth = await fetch(`${base}/mcp`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
 assert(unauth.status === 401 && /resource_metadata/.test(unauth.headers.get("www-authenticate")), "401 + WWW-Authenticate without token");
 
@@ -36,10 +37,13 @@ const params = { response_type: "code", client_id: reg.body.client_id, redirect_
 const page = await fetch(`${base}/authorize?${new URLSearchParams(params)}`);
 const html = await page.text();
 assert(page.status === 200 && html.includes("Allow access") && html.includes("Test client"), "login page rendered (shows client name)");
+const badType = await fetch(`${base}/authorize?${new URLSearchParams({ ...params, response_type: "token" })}`, { redirect: "manual" });
+const badLoc = new URL(badType.headers.get("location") ?? "about:blank");
+assert(badType.status === 302 && badLoc.searchParams.get("error") === "unsupported_response_type" && badLoc.searchParams.get("iss") === asm.body.issuer && badLoc.searchParams.get("state") === "xyz", "error redirect carries error, state and iss");
 const home = await fetch(`${base}/`);
 const homeHtml = await home.text();
 const nonce = home.headers.get("content-security-policy")?.match(/'nonce-([^']+)'/)?.[1];
-assert(home.status === 200 && nonce && homeHtml.includes(`<script nonce="${nonce}">`) && (homeHtml.match(/data-copy=/g) || []).length === 5, "home page: 5 copy buttons, script allowed by CSP nonce");
+assert(home.status === 200 && nonce && homeHtml.includes(`<script nonce="${nonce}">`) && (homeHtml.match(/data-copy=/g) || []).length === 6, "home page: 6 copy buttons, script allowed by CSP nonce");
 
 const form = (extra) => fetch(`${base}/authorize`, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept-Language": "en" }, body: new URLSearchParams({ ...params, ...extra }) });
 const errOf = async (r) => (await r.text()).match(/class="err"[^>]*>([^<]*)/)?.[1] ?? "";
@@ -61,13 +65,13 @@ assert(explicit.status === 302, "explicit server (webmail URL with /zimbra/ path
 
 const good = await form({ email: cfg.user, password: cfg.password });
 const loc = new URL(good.headers.get("location"));
-assert(good.status === 302 && loc.searchParams.get("code") && loc.searchParams.get("state") === "xyz", "login -> redirect with code");
+assert(good.status === 302 && loc.searchParams.get("code") && loc.searchParams.get("state") === "xyz" && loc.searchParams.get("iss") === asm.body.issuer, "login -> redirect with code, state and iss");
 
 const tokForm = (o) => ({ method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(o) });
 const badPkce = await j(await fetch(asm.body.token_endpoint, tokForm({ grant_type: "authorization_code", code: loc.searchParams.get("code"), redirect_uri: redirect, client_id: reg.body.client_id, code_verifier: "nope" })));
 assert(badPkce.status === 400, "wrong PKCE verifier rejected");
 const tok = await j(await fetch(asm.body.token_endpoint, tokForm({ grant_type: "authorization_code", code: loc.searchParams.get("code"), redirect_uri: redirect, client_id: reg.body.client_id, code_verifier: verifier })));
-assert(tok.status === 200 && tok.body.access_token && tok.body.refresh_token, `token exchange (expires_in=${tok.body.expires_in}s)`);
+assert(tok.status === 200 && tok.body.access_token && tok.body.refresh_token && /\boffline_access\b/.test(tok.body.scope), `token exchange (expires_in=${tok.body.expires_in}s, scope="${tok.body.scope}")`);
 assert(!tok.body.access_token.includes(cfg.password) && !Buffer.from(tok.body.refresh_token.split(".")[1], "base64url").toString("latin1").includes(cfg.password), "password not readable in tokens");
 
 const mcpClient = async (at) => {

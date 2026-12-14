@@ -189,7 +189,10 @@ function asMetadata(base) {
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
-    scopes_supported: ["mail"],
+    // offline_access: refresh tokens are always issued; ChatGPT only relies on them when this is advertised.
+    scopes_supported: ["mail", "offline_access"],
+    // RFC 9207: every authorization response (success or error) carries iss.
+    authorization_response_iss_parameter_supported: true,
   };
 }
 
@@ -259,7 +262,7 @@ async function authorizeGet(req, res, url) {
   const p = Object.fromEntries(url.searchParams);
   const chk = checkAuthorizeParams(t, p);
   if (chk.fatal) return send(res, 400, errorPage(t, chk.fatal), PAGE_HEADERS);
-  if (chk.redirectError) return redirectWith(res, p.redirect_uri, { error: chk.redirectError, error_description: chk.desc, state: p.state });
+  if (chk.redirectError) return redirectWith(res, p.redirect_uri, { error: chk.redirectError, error_description: chk.desc, state: p.state, iss: baseUrl(req) });
   send(res, 200, loginPage(t, { client: chk.client, params: p, fixedHost: FIXED_URL ? new URL(FIXED_URL).host : null }), PAGE_HEADERS);
 }
 
@@ -288,7 +291,7 @@ async function authorizePost(req, res) {
   const p = await readBody(req);
   const chk = checkAuthorizeParams(t, p);
   if (chk.fatal) return send(res, 400, errorPage(t, chk.fatal), PAGE_HEADERS);
-  if (chk.redirectError) return redirectWith(res, p.redirect_uri, { error: chk.redirectError, state: p.state });
+  if (chk.redirectError) return redirectWith(res, p.redirect_uri, { error: chk.redirectError, error_description: chk.desc, state: p.state, iss: baseUrl(req) });
   const email = String(p.email || "").trim();
   const password = String(p.password || "");
   const serverInput = String(p.server || "").trim();
@@ -328,7 +331,7 @@ function issueTokens(res, { u, al, zu, tz, pw, zt, zte, cid }) {
       token_type: "Bearer",
       expires_in: accessTtl,
       refresh_token: seal("rt", { u, al, zu, pw, cid }, REFRESH_TTL),
-      scope: "mail",
+      scope: "mail offline_access",
     },
     { "Access-Control-Allow-Origin": "*" },
   );
