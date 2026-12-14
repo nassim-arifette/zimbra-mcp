@@ -10,31 +10,38 @@ The [website](https://zimbra-mcp-six.vercel.app) has the same instructions with 
 
 ## Connect it
 
+Every app opens the same sign-in page: enter your Zimbra email and password, then click *Allow access*.
+
 ### Claude (web, desktop app, phone)
 
-1. On claude.ai, open Customize → *Connectors*, click *+ Add*, then *Add custom connector*.
-2. Paste the URL, click *Continue*, keep OAuth as the sign-in method and click *Add*.
-3. Click *Connect* and sign in with your Zimbra email and password on the page that opens.
-4. In a chat, turn it on from the *+* button → *Connectors*.
+1. Go to Customize → *Connectors* ([claude.ai/customize/connectors](https://claude.ai/customize/connectors)).
+2. Click *+ Add* → *Add custom connector*.
+3. Paste the URL and click *Continue*.
+4. Keep the suggested name (or call it Zimbra) and leave the sign-in method on OAuth. Click *Add*.
+5. Click *Connect* and sign in on the Zimbra page.
+6. In a chat, click *+* (bottom left) → *Connectors* and turn Zimbra on.
 
-You only do this once. The connector then follows your account to the desktop app, your phone and Claude Code. The Free plan allows one custom connector. On a paid plan you can also start from a terminal with `claude mcp add --web zimbra https://zimbra-mcp-six.vercel.app/mcp`.
+The Free plan allows one custom connector. Once added, it also works in the desktop app, the phone app and Claude Code. On a paid plan you can also start from a terminal with `claude mcp add --web zimbra https://zimbra-mcp-six.vercel.app/mcp`.
 
 ### ChatGPT
 
-1. Open *Plugins* on chatgpt.com, click *+*, then *Add custom MCP server*.
-2. Name it Zimbra, paste the URL under *Connection* and choose OAuth for the authentication.
-3. Accept the warning, click *Create as a plugin* and install it.
-4. In a new chat, type `@`, pick Zimbra, and sign in when it asks.
+1. Go to *Plugins* ([chatgpt.com/plugins](https://chatgpt.com/plugins)).
+2. Click *+* → *Add custom MCP server*.
+3. Name it Zimbra and paste the URL under *Connection*. For authentication, choose OAuth. If it asks, pick automatic registration; you don't need a client ID or secret.
+4. Read the warning, tick *I understand and want to continue*, then click *Create as a plugin* and install it.
+5. In a new chat, type `@`, pick Zimbra, ask something like "list my mail folders", and sign in when it asks.
 
-OpenAI only offers custom MCP servers on Business, Enterprise and Edu plans, on the web. In a Business workspace you may need an admin to add it.
+OpenAI only lists this for Business, Enterprise and Edu plans, on the web. If you don't see *Add custom MCP server*, your plan doesn't include it, and in a Business workspace you may need an admin to add it. Mention `@Zimbra` again in any later message that needs fresh email data.
 
 ### Gemini (web and phone)
 
-1. On gemini.google.com, open Settings → *Connected Apps*.
-2. Under *Custom apps*, click *Add a custom app* and paste the URL.
-3. Click *Next* and sign in.
+1. On [gemini.google.com](https://gemini.google.com), click Settings (bottom left) → *Connected Apps*.
+2. Under *Custom apps*, click *Add a custom app*.
+3. Paste the URL. Leave *Advanced features* alone, since the server registers itself. Click *Next*.
+4. Sign in on the Zimbra page.
+5. In a chat, type `@` and pick the app. It then works in the phone app too.
 
-It then works on the web and in the phone app: type `@` in a chat and pick it. Google only offers custom apps to people 18 or older in the US who use a personal Google account, with Gemini in English and History turned on. Elsewhere, use Antigravity or Gemini CLI below.
+Google only offers custom apps to people 18 or older in the US who use a personal Google account, with Gemini in English and History turned on. Elsewhere, use Antigravity or Gemini CLI below.
 
 ### Coding agents
 
