@@ -16,7 +16,7 @@
 //   PUBLIC_URL            optional: public base URL (default: from request headers)
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import crypto from "node:crypto";
-import { discoverZimbraUrl, isZimbra } from "./discover.js";
+import { discoverZimbraUrl, probeZimbra } from "./discover.js";
 import { normalizeZimbraUrl, safeFetch } from "./net.js";
 import { errorPage, homeHeaders, homePage, loginPage } from "./pages.js";
 import { createZimbraServer } from "./tools.js";
@@ -166,8 +166,7 @@ const T = {
       ? `Your credentials are checked directly with ${h} and are never stored on this server.`
       : "Your credentials are checked directly with your Zimbra server and are never stored on this server.",
   badCreds: (h) => `Wrong username or password (server: ${h}).`,
-  notFound: (d) => `Could not find the Zimbra server for "${d}" automatically. Please enter your webmail address below.`,
-  notZimbra: (h) => `${h} does not answer like a Zimbra server (or does not allow password login, e.g. behind SSO).`,
+  notFound: (d) => `Could not find the Zimbra server for "${d}" automatically. Please enter your webmail address below.`,  notZimbra: (h) => `${h} does not answer like a Zimbra server (or does not allow password login, e.g. behind SSO).`,
   hostNotAllowed: (h) => `The server ${h} is not allowed on this instance.`,
   userNotAllowed: (u) => `The account ${u} is not allowed on this instance.`,
   twoFactor: "Two-factor authentication is enabled on this account: it is not supported yet.",
@@ -277,8 +276,11 @@ async function resolveServer(t, email, serverInput) {
       return { error: t.badServer(e.message), openServer: true };
     }
     if (!isAllowedHost(url)) return { error: t.hostNotAllowed(new URL(url).host), openServer: true };
-    if (!(await isZimbra(url, safeFetch))) return { error: t.notZimbra(new URL(url).host), openServer: true };
-    return { url };
+    // a webmail address may redirect to the real Zimbra host (e.g. a shared platform): use the final one
+    const found = await probeZimbra(url, safeFetch);
+    if (!found) return { error: t.notZimbra(new URL(url).host), openServer: true };
+    if (!isAllowedHost(found)) return { error: t.hostNotAllowed(new URL(found).host), openServer: true };
+    return { url: found };
   }
   url = await discoverZimbraUrl(email, safeFetch);
   if (!url) return { error: t.notFound(email.split("@")[1] || email), openServer: true };

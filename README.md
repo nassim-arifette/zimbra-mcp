@@ -76,14 +76,14 @@ The assistant is told to show you each email and wait for your OK before sending
 
 ## Will it work with my school or company?
 
-Probably, if your webmail has an ordinary email-and-password login form. On the sign-in page the connector looks for your server from your email address. If it can't find it, open *Zimbra server* and type your webmail address, like `webmail.your-school.edu`.
+Probably, if your school runs Zimbra with an ordinary email-and-password login. The sign-in page finds your server from your email address, including student addresses (`@etu.…`) and schools on RENATER PARTAGE. If it can't find it, open *Zimbra server* and type your webmail address, like `webmail.your-school.edu`.
 
 It won't work in two cases:
 
 - Your login goes through a single sign-on page (CAS, Shibboleth, SAML) that also guards the Zimbra API. ENS Lyon is set up like this, for example.
 - Your account has Zimbra's two-factor authentication turned on.
 
-I've tested it with École polytechnique. If you get it working somewhere else, or it fails, open an issue and tell me which server. Addresses the auto-detection misses can go in [`src/discover.js`](src/discover.js).
+Sign-in is tested with École polytechnique, and server detection with about 60 French universities and schools (`node test/discover.js`). If it fails for yours, open an issue and tell me which server. Addresses the auto-detection misses can go in [`src/discover.js`](src/discover.js).
 
 ## Is my password safe?
 
@@ -159,6 +159,7 @@ Setup asks for your email, finds your server and checks your password. It saves 
 npm test                   # starts the local server, lists tools, lists folders
 node test/full.js          # runs every tool on your mailbox; only touches drafts and tags it creates
 node test/remote.js [url]  # sign-in flow, token refresh, SSRF checks and tool calls over HTTP
+node test/discover.js      # server detection for a few real schools
 ```
 
 Without a URL, `test/remote.js` starts a server on your machine. The tests use the account saved by `npm run setup`.
