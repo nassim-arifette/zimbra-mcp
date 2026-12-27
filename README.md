@@ -96,6 +96,8 @@ Your AI app keeps these, not the server. If you change your Zimbra password, the
 
 Attachment download links are encrypted the same way. Each one opens a single file and expires after an hour, so don't share them.
 
+The home page counts visits with Vercel Web Analytics, which sets no cookies. The sign-in page and the connector don't load it.
+
 If you'd rather not trust my copy of the server, [host your own](#host-your-own-copy). It's free on Vercel's hobby plan and takes about five minutes.
 
 ## What the assistant can do
