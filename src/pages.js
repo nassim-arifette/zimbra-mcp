@@ -139,6 +139,9 @@ footer p{margin:0 0 6px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (prefers-reduced-motion:no-preference){.copy{transition:color .15s,border-color .15s}}`;
 
+// Vercel only serves this path when Web Analytics is enabled on the project.
+const ANALYTICS_SRC = process.env.VERCEL ? "/_vercel/insights/script.js" : null;
+
 export function homePage({ base, nonce, repo }) {
   const h = H;
   const mcp = `${base}/mcp`;
@@ -197,11 +200,12 @@ ${cmdRows}
 </main>
 <div class="sr-only" role="status" aria-live="polite" id="live"></div>
 <script nonce="${nonce}">${script}</script>
+${ANALYTICS_SRC ? `<script nonce="${nonce}" defer src="${ANALYTICS_SRC}"></script>` : ""}
 </body></html>`;
 }
 
 export const homeHeaders = (nonce) => ({
-  "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+  "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src data:;${ANALYTICS_SRC ? " connect-src 'self';" : ""} base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
 });
